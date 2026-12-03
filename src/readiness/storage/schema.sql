@@ -139,6 +139,18 @@ CREATE TABLE IF NOT EXISTS planned_session_history (
     PRIMARY KEY (athlete_id, uid, seen_at)
 );
 
+-- One status per athlete and day; recomputing a day replaces it.
+CREATE TABLE IF NOT EXISTS daily_readiness (
+    athlete_id   VARCHAR NOT NULL,
+    date         DATE    NOT NULL,
+    status       VARCHAR NOT NULL,           -- go | caution | talk to coach | insufficient data
+    reasons      VARCHAR[] NOT NULL,         -- "level: text", flags first
+    metrics      JSON,
+    rule_version VARCHAR NOT NULL,
+    computed_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, date)
+);
+
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
 -- local date, joined to its recovery. If two main sleeps end on one date, the
 -- later one wins.

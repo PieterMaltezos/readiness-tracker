@@ -143,6 +143,30 @@ def cmd_tp_sync(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
+    from datetime import date, timedelta
+
+    from readiness.config import load_rules
+    from readiness.model.rules import evaluate
+    from readiness.sources.whoop import WhoopRecoverySource
+
+    athlete = load_athletes(settings.athletes_file).get(args.athlete)
+    rules = load_rules(settings.rules_file)
+    as_of = date.fromisoformat(args.date) if args.date else datetime.now(athlete.tz).date()
+    lookback = timedelta(days=rules.history.baseline_days + rules.history.recent_days + 3)
+    has_source = athlete.recovery_source is RecoverySourceKind.WHOOP
+    with Database(settings.data_dir / "readiness.duckdb") as db:
+        days = (
+            WhoopRecoverySource(db).fetch(athlete.id, as_of - lookback, as_of) if has_source else []
+        )
+        r = evaluate(athlete.id, as_of, days, rules, athlete.sleep_need_hours, has_source)
+        db.upsert("daily_readiness", [{**r.to_row(), "computed_at": datetime.now(UTC)}])
+    print(f"{r.date}  {r.status.value.upper()}  (rules {r.rule_version})")
+    for reason in r.reasons:
+        print(f"  [{reason.level.value:7s}] {reason.text}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="readiness")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -171,6 +195,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--file", help="read a saved .ics file instead of the feed URL")
     p.add_argument("--show", action="store_true", help="list sessions in the feed window")
     p.set_defaults(func=cmd_tp_sync)
+
+    p = sub.add_parser("status", help="compute and store today's readiness status")
+    p.add_argument("--athlete", required=True)
+    p.add_argument("--date", help="evaluate another day, e.g. 2026-11-28")
+    p.set_defaults(func=cmd_status)
 
     args = parser.parse_args(argv)
     # Per-athlete secrets are read from the environment; make .env visible there
