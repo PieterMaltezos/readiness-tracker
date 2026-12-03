@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.4",
+    "streamlit>=1.68.0",
     "tzdata>=2026.6",
 ]
 

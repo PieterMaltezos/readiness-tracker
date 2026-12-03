@@ -167,6 +167,38 @@ def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(settings: Settings, args: argparse.Namespace) -> int:
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).parent / "app" / "dashboard.py"
+    cmd = [
+        sys.executable,
+        "-m",
+        "streamlit",
+        "run",
+        str(script),
+        "--server.address",
+        "127.0.0.1",  # private: reach it via Tailscale or SSH tunnel
+        "--server.port",
+        str(args.port),
+        "--server.headless",
+        "true",
+        "--client.toolbarMode",
+        "minimal",
+        "--browser.gatherUsageStats",
+        "false",
+        "--",
+        "--athlete",
+        args.athlete,
+    ]
+    if args.fixtures:
+        cmd.append("--fixtures")
+    if args.date:
+        cmd += ["--date", args.date]
+    return subprocess.call(cmd)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="readiness")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -200,6 +232,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--athlete", required=True)
     p.add_argument("--date", help="evaluate another day, e.g. 2026-11-28")
     p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("dashboard", help="open the dashboard on http://127.0.0.1:8501")
+    p.add_argument("--athlete", default="me")
+    p.add_argument("--fixtures", action="store_true", help="use synthetic data")
+    p.add_argument("--date", help="show another day, e.g. 2026-11-28")
+    p.add_argument("--port", type=int, default=8501)
+    p.set_defaults(func=cmd_dashboard)
 
     args = parser.parse_args(argv)
     # Per-athlete secrets are read from the environment; make .env visible there
