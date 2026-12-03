@@ -1,12 +1,15 @@
 # Readiness tracker
 
-Each morning, one view answers four questions:
+Each morning, one view answers three questions:
 
 1. **How recovered am I?** HRV, resting heart rate and sleep against my own baseline.
 2. **What has my coach planned?** Today's sessions and the week ahead.
-3. **What is the fuelling target?** Carbohydrate, protein and energy for the day.
-4. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
+3. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
    `insufficient data`) with the reasons behind it.
+
+Nutrition is left out of version 1: Hexis has no API and already handles fuelling.
+The code keeps a `NutritionSource` interface so it can be added later, for
+example by reading carbohydrate entries from intervals.icu wellness data.
 
 The tool **advises only**. It never changes planned workouts; the coach owns the
 plan. Its only write to an outside service will be its own daily note in the
@@ -52,8 +55,8 @@ athletes can be added later through intervals.icu.
 | 2 | TrainingPeaks feed | done, verified on real data |
 | 3 | Baselines and status rules | done, verified on real data |
 | 4 | Dashboard | done |
-| 5 | Nutrition (Hexis), manual entry first | next |
-| 6 | Morning job, intervals.icu note, failure email, server, backups | planned |
+| 5 | Nutrition | skipped for version 1 (Hexis has no API) |
+| 6 | Morning job, intervals.icu note, failure email, server, backups | next |
 | 7 | Athletes through intervals.icu | after phase 6 |
 
 ## Setup
@@ -179,8 +182,6 @@ tests/       tests and synthetic fixtures
 
 ## Open questions
 
-- Hexis: can an individual get Partner API access or a data export? Can fuelling
-  targets be read back from intervals.icu? Until then targets are entered by hand.
 - Which email provider sends job-failure alerts?
 - Who can see notes in the intervals.icu calendar (coach, followers)?
 - Which EU server provider hosts the morning job?

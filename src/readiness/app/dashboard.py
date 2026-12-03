@@ -93,15 +93,12 @@ def status_card(data: DashboardData) -> None:
     st.markdown("\n".join(f"- {marks[r.level]} {r.text}" for r in data.today.reasons))
 
 
-def plan_and_fuel(data: DashboardData) -> None:
+def plan_today(data: DashboardData) -> None:
     st.subheader("Planned today")
     if not data.sessions_today:
         st.write("Nothing planned.")
     for s in data.sessions_today:
         st.markdown(_session_line(s))
-    st.subheader("Fuelling")
-    if data.nutrition_today is None:
-        st.caption("No fuelling targets yet. Nutrition arrives in phase 5.")
 
 
 def _trend_frame(data: DashboardData) -> pd.DataFrame:
@@ -233,7 +230,7 @@ def main() -> None:
     with left:
         status_card(data)
     with right:
-        plan_and_fuel(data)
+        plan_today(data)
 
     st.divider()
     st.header("Last 8 weeks")

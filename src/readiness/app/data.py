@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from readiness.config import Athlete, RecoverySourceKind, Rules
 from readiness.model.baselines import compare
 from readiness.model.rules import Readiness, Status, evaluate
-from readiness.sources.base import NutritionTarget, PlannedSession, RecoveryDay
+from readiness.sources.base import PlannedSession, RecoveryDay
 from readiness.sources.trainingpeaks import TrainingPeaksPlanSource
 from readiness.sources.whoop import WhoopRecoverySource
 from readiness.storage.db import Database
@@ -41,7 +41,6 @@ class DashboardData:
     today: Readiness
     sessions_today: list[PlannedSession]
     upcoming: list[PlannedSession]  # the next AHEAD_DAYS days after today
-    nutrition_today: NutritionTarget | None
     trends: list[TrendPoint] = field(default_factory=list)
 
 
@@ -106,7 +105,6 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         today=today,
         sessions_today=sessions_today,
         upcoming=upcoming,
-        nutrition_today=None,  # Phase 5
         trends=trends,
     )
 

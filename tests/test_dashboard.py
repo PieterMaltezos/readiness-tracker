@@ -31,7 +31,6 @@ def test_load_with_fixtures(db, rules):
     assert d.trends[-1].hrv_base_lo_ms < d.trends[-1].hrv_base_ms < d.trends[-1].hrv_base_hi_ms
     assert all(FIXTURE_AS_OF < s.date <= date(2026, 12, 6) for s in d.upcoming)
     assert d.upcoming, "fixture feed has sessions in the next 7 days"
-    assert d.nutrition_today is None
 
 
 def test_trend_gaps_stay_empty(db, rules):
