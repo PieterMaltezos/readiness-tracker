@@ -1,0 +1,30 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Secrets and personal config: never commit
+.env
+.env.*
+!.env.example
+secrets/
+config/athletes.yaml
+*.token.json
+
+# Real data stays local
+data/
+*.duckdb
+*.duckdb.wal
+*.ics
+!tests/fixtures/**/*.ics
+backups/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

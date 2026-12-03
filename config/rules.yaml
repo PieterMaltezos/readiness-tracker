@@ -1,0 +1,26 @@
+# Readiness rules. Advisory only. Bump rule_version whenever a threshold changes:
+# it is stored with every daily_readiness row.
+rule_version: "0.1.0"
+
+history:
+  min_days: 21            # below this: insufficient data
+  baseline_days: 60       # rolling baseline window
+  recent_days: 7          # rolling "current" window
+  min_recent_days: 4      # need at least this many valid days in the recent window
+
+hrv:                      # ln(RMSSD), compared as z-score of recent mean vs baseline
+  caution_z: -1.0
+  talk_to_coach_z: -2.0
+
+resting_hr:               # bpm above baseline mean (recent 7-day mean)
+  caution_bpm: 3
+  talk_to_coach_bpm: 6
+
+sleep:
+  last_night_min_ratio: 0.85   # last night asleep / need
+  three_night_min_ratio: 0.90  # 3-night total asleep / 3-night need
+  talk_to_coach_three_night_ratio: 0.75
+
+status:
+  # Number of caution-level flags that escalate to talk to coach
+  cautions_to_escalate: 3

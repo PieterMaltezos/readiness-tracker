@@ -1,0 +1,389 @@
+"""Generate synthetic test fixtures. Deterministic: same seed gives identical files.
+
+    uv run python scripts/make_fixtures.py
+
+All data is invented. WHOOP payload shapes follow the v2 API as documented at
+https://developer.whoop.com/api/ and are re-verified against the docs in Phase 1.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+import random
+import uuid
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from icalendar import Calendar, Event
+
+ROOT = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+TZ = ZoneInfo("Europe/Brussels")
+SEED = 20261203
+START = date(2026, 9, 1)
+END = date(2026, 11, 30)  # inclusive; crosses the 25 Oct DST change
+PAGE_SIZE = 25
+
+# Edge cases, by wake-up date
+MISSING_DAY = date(2026, 10, 3)  # no sleep, no recovery (strap off)
+PENDING_DAY = date(2026, 11, 30)  # recovery not yet scored this morning
+UNSCORABLE_DAY = date(2026, 10, 17)  # recovery exists but cannot be scored
+NAP_DAY = date(2026, 10, 10)  # afternoon nap besides the main sleep
+STRESS_DAYS = {date(2026, 11, 24) + timedelta(days=i) for i in range(5)}  # low HRV block
+
+
+def _uuid(rng: random.Random) -> str:
+    return str(uuid.UUID(int=rng.getrandbits(128), version=4))
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _offset(dt: datetime) -> str:
+    off = dt.utcoffset() or timedelta(0)
+    mins = int(off.total_seconds() // 60)
+    return f"{'+' if mins >= 0 else '-'}{abs(mins) // 60:02d}:{abs(mins) % 60:02d}"
+
+
+def _paginate(records: list[dict], name: str) -> None:
+    out = ROOT / "whoop"
+    pages = [records[i : i + PAGE_SIZE] for i in range(0, len(records), PAGE_SIZE)]
+    for i, page in enumerate(pages):
+        nxt = f"{name}-page-{i + 1}" if i + 1 < len(pages) else None
+        body = {"records": page, "next_token": nxt}
+        (out / f"{name}_page_{i}.json").write_text(json.dumps(body, indent=2) + "\n")
+
+
+def make_whoop(rng: random.Random) -> list[dict]:
+    """Return per-day truth rows too, so tests can compare parsed output."""
+    sleeps, recoveries, cycles, truth = [], [], [], []
+    user_id = 10001
+    cycle_id = 500000
+    d = START
+    while d <= END:
+        cycle_id += 1
+        if d == MISSING_DAY:
+            d += timedelta(days=1)
+            continue
+        day_idx = (d - START).days
+        bed = datetime.combine(d - timedelta(days=1), time(22, 45), TZ) + timedelta(
+            minutes=rng.randint(-40, 40)
+        )
+        asleep_min = rng.gauss(445, 30) - (60 if d in STRESS_DAYS else 0)
+        awake_min = rng.uniform(15, 45)
+        wake = bed + timedelta(minutes=asleep_min + awake_min)
+
+        base_hrv = 62 + 4 * math.sin(day_idx / 9)
+        hrv = rng.gauss(base_hrv, 5) * (0.65 if d in STRESS_DAYS else 1.0)
+        rhr = rng.gauss(48, 1.5) + (5 if d in STRESS_DAYS else 0)
+        need_min = rng.gauss(470, 15)
+
+        sleep_id = _uuid(rng)
+        light = asleep_min * 0.52
+        sws = asleep_min * 0.22
+        rem = asleep_min - light - sws
+        sleeps.append(
+            {
+                "id": sleep_id,
+                "cycle_id": cycle_id,
+                "user_id": user_id,
+                "created_at": _iso(wake + timedelta(minutes=5)),
+                "updated_at": _iso(wake + timedelta(minutes=20)),
+                "start": _iso(bed),
+                "end": _iso(wake),
+                "timezone_offset": _offset(wake),
+                "nap": False,
+                "score_state": "SCORED",
+                "score": {
+                    "stage_summary": {
+                        "total_in_bed_time_milli": int((asleep_min + awake_min) * 60000),
+                        "total_awake_time_milli": int(awake_min * 60000),
+                        "total_no_data_time_milli": 0,
+                        "total_light_sleep_time_milli": int(light * 60000),
+                        "total_slow_wave_sleep_time_milli": int(sws * 60000),
+                        "total_rem_sleep_time_milli": int(rem * 60000),
+                        "sleep_cycle_count": rng.randint(3, 6),
+                        "disturbance_count": rng.randint(5, 18),
+                    },
+                    "sleep_needed": {
+                        "baseline_milli": int(450 * 60000),
+                        "need_from_sleep_debt_milli": int((need_min - 450) * 60000),
+                        "need_from_recent_strain_milli": 0,
+                        "need_from_recent_nap_milli": 0,
+                    },
+                    "respiratory_rate": round(rng.gauss(14.5, 0.4), 2),
+                    "sleep_performance_percentage": round(min(100, 100 * asleep_min / need_min)),
+                    "sleep_consistency_percentage": rng.randint(70, 95),
+                    "sleep_efficiency_percentage": round(
+                        100 * asleep_min / (asleep_min + awake_min), 1
+                    ),
+                },
+            }
+        )
+
+        rec = {
+            "cycle_id": cycle_id,
+            "sleep_id": sleep_id,
+            "user_id": user_id,
+            "created_at": _iso(wake + timedelta(minutes=10)),
+            "updated_at": _iso(wake + timedelta(minutes=25)),
+        }
+        if d == PENDING_DAY:
+            rec["score_state"] = "PENDING_SCORE"
+        elif d == UNSCORABLE_DAY:
+            rec["score_state"] = "UNSCORABLE"
+        else:
+            rec["score_state"] = "SCORED"
+            rec["score"] = {
+                "user_calibrating": day_idx < 4,
+                "recovery_score": float(max(1, min(99, round(50 + (hrv - 62) * 2.2)))),
+                "resting_heart_rate": round(rhr, 1),
+                "hrv_rmssd_milli": round(hrv, 3),
+                "spo2_percentage": round(rng.uniform(94, 98), 2),
+                "skin_temp_celsius": round(rng.gauss(33.6, 0.2), 2),
+            }
+        recoveries.append(rec)
+
+        cycle_end = wake + timedelta(hours=24)
+        cycles.append(
+            {
+                "id": cycle_id,
+                "user_id": user_id,
+                "created_at": _iso(wake),
+                "updated_at": _iso(wake + timedelta(minutes=30)),
+                "start": _iso(bed),
+                "end": None if d == END else _iso(cycle_end),
+                "timezone_offset": _offset(wake),
+                "score_state": "PENDING_SCORE" if d == END else "SCORED",
+                **(
+                    {}
+                    if d == END
+                    else {
+                        "score": {
+                            "strain": round(rng.uniform(6, 18), 2),
+                            "kilojoule": round(rng.uniform(8000, 16000), 1),
+                            "average_heart_rate": rng.randint(60, 75),
+                            "max_heart_rate": rng.randint(140, 185),
+                        }
+                    }
+                ),
+            }
+        )
+
+        if d == NAP_DAY:
+            nap_start = datetime.combine(d, time(14, 0), TZ)
+            sleeps.append(
+                {
+                    "id": _uuid(rng),
+                    "cycle_id": cycle_id,
+                    "user_id": user_id,
+                    "created_at": _iso(nap_start + timedelta(minutes=40)),
+                    "updated_at": _iso(nap_start + timedelta(minutes=50)),
+                    "start": _iso(nap_start),
+                    "end": _iso(nap_start + timedelta(minutes=30)),
+                    "timezone_offset": _offset(nap_start),
+                    "nap": True,
+                    "score_state": "SCORED",
+                    "score": None,
+                }
+            )
+
+        truth.append(
+            {
+                "wake_date": d.isoformat(),
+                "sleep_end_utc": _iso(wake),
+                "asleep_min": round(asleep_min, 1),
+                "recovery_state": rec["score_state"],
+            }
+        )
+        d += timedelta(days=1)
+
+    # API returns newest first
+    for name, records in (("sleep", sleeps), ("recovery", recoveries), ("cycle", cycles)):
+        records.sort(key=lambda r: r["created_at"], reverse=True)
+        _paginate(records, name)
+    (ROOT / "whoop" / "expected_days.json").write_text(json.dumps(truth, indent=2) + "\n")
+    return truth
+
+
+SPORTS = [("cycling", 1), ("running", 0), ("weightlifting", 45)]
+
+
+def make_workouts(rng: random.Random) -> None:
+    records = []
+    d = START
+    while d <= END:
+        if d.weekday() in (1, 3, 5, 6) and d != MISSING_DAY:
+            sport, sport_id = SPORTS[0] if d.weekday() in (3, 5, 6) else rng.choice(SPORTS)
+            start = datetime.combine(d, time(17, 30), TZ) + timedelta(minutes=rng.randint(-60, 60))
+            dur = rng.randint(40, 180)
+            end = start + timedelta(minutes=dur)
+            pending = d == date(2026, 11, 29)  # last training day: not yet scored
+            zones = [rng.random() for _ in range(6)]
+            total = sum(zones)
+            rec = {
+                "id": _uuid(rng),
+                "v1_id": None,
+                "user_id": 10001,
+                "created_at": _iso(end + timedelta(minutes=3)),
+                "updated_at": _iso(end + timedelta(minutes=15)),
+                "start": _iso(start),
+                "end": _iso(end),
+                "timezone_offset": _offset(start),
+                "sport_name": sport,
+                "sport_id": sport_id,
+                "score_state": "PENDING_SCORE" if pending else "SCORED",
+            }
+            if not pending:
+                rec["score"] = {
+                    "strain": round(rng.uniform(5, 19), 2),
+                    "average_heart_rate": rng.randint(110, 155),
+                    "max_heart_rate": rng.randint(150, 190),
+                    "kilojoule": round(dur * rng.uniform(40, 70), 1),
+                    "percent_recorded": 100.0,
+                    "distance_meter": round(dur * rng.uniform(400, 550), 1)
+                    if sport == "cycling"
+                    else None,
+                    "altitude_gain_meter": None,
+                    "altitude_change_meter": None,
+                    "zone_durations": {
+                        f"zone_{n}_milli": int(dur * 60000 * z / total)
+                        for n, z in zip(
+                            ("zero", "one", "two", "three", "four", "five"), zones, strict=True
+                        )
+                    },
+                }
+            records.append(rec)
+        d += timedelta(days=1)
+    records.sort(key=lambda r: r["created_at"], reverse=True)
+    _paginate(records, "workout")
+
+
+# --- TrainingPeaks-style .ics feed ------------------------------------------------
+
+WORKOUTS = [
+    ("Bike: Endurance Z2", "Steady Z2, 65-75% FTP. Keep cadence 85-95.", 120),
+    ("Bike: Recovery Spin", "Very easy spin, Z1 only.", 45),
+    ("Bike: VO2max 5x4min", "5x4min @ 115-120% FTP, 4min easy between. Warm up 20min.", 90),
+    ("Bike: Sweet Spot 3x15", "3x15min @ 88-93% FTP, 5min recovery.", 100),
+    ("Run: Easy", "Conversational pace.", 40),
+    ("Strength", "Gym session: squats, deadlifts, core.", 60),
+    ("Bike: Threshold 2x20", "2x20min @ 95-100% FTP.", 105),
+    ("Workout", "", None),  # unclear: should map to unknown
+    ("Bike", "See notes from coach", 75),  # unclear
+    ("Day Off", "Rest day.", None),
+]
+
+
+def _feed(as_of: date, events: list[tuple[str, date, int]]) -> bytes:
+    cal = Calendar()
+    cal.add("prodid", "-//Synthetic Fixture//Training Feed//EN")
+    cal.add("version", "2.0")
+    cal.add("x-wr-calname", "Synthetic Training Calendar")
+    for uid, day, w in events:
+        title, desc, dur = WORKOUTS[w]
+        ev = Event()
+        ev.add("uid", uid)
+        ev.add("dtstamp", datetime.combine(as_of, time(4, 0), UTC))
+        ev.add("dtstart", day)
+        ev.add("dtend", day + timedelta(days=1))
+        ev.add("summary", title)
+        body = desc
+        if dur:
+            body = f"{desc}\nPlanned Time: {dur // 60}:{dur % 60:02d}:00".strip()
+        if body:
+            ev.add("description", body)
+        cal.add_component(ev)
+    return cal.to_ical()
+
+
+def make_trainingpeaks(rng: random.Random) -> None:
+    out = ROOT / "trainingpeaks"
+    as_of_1 = date(2026, 11, 30)
+    window = [as_of_1 + timedelta(days=i) for i in range(-5, 15)]  # 5 back, 14 ahead
+    events = [
+        (f"tp-fixture-{i:03d}@synthetic.invalid", day, (i * 3 + rng.randint(0, 2)) % len(WORKOUTS))
+        for i, day in enumerate(window)
+    ]
+    (out / "feed_2026-11-30.ics").write_bytes(_feed(as_of_1, events))
+
+    # Next day's snapshot: window slides by one, one session moved, one removed,
+    # one added. The first event drops out of the window (not a removal).
+    as_of_2 = date(2026, 12, 1)
+    ev2 = [e for e in events if e[1] >= as_of_2 - timedelta(days=5)]
+    moved_uid = events[8][0]
+    removed_uid = events[10][0]
+    ev2 = [(u, d + timedelta(days=2) if u == moved_uid else d, w) for u, d, w in ev2]
+    ev2 = [e for e in ev2 if e[0] != removed_uid]
+    ev2.append(("tp-fixture-100@synthetic.invalid", as_of_2 + timedelta(days=14), 2))
+    (out / "feed_2026-12-01.ics").write_bytes(_feed(as_of_2, ev2))
+    (out / "expected_changes.json").write_text(
+        json.dumps(
+            {
+                "moved": [moved_uid],
+                "removed": [removed_uid],
+                "added": ["tp-fixture-100@synthetic.invalid"],
+                "left_window": [events[0][0]],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+
+
+def make_nutrition(rng: random.Random) -> None:
+    rows = []
+    d = date(2026, 11, 24)
+    while d <= date(2026, 12, 7):
+        if d.weekday() == 4:  # Fridays left blank: no target entered
+            rows.append(
+                {
+                    "date": d.isoformat(),
+                    "carbs_g": "",
+                    "protein_g": "",
+                    "fat_g": "",
+                    "energy_kcal": "",
+                }
+            )
+        else:
+            carbs = rng.choice([250, 350, 450, 550])
+            protein, fat = 140, 80
+            rows.append(
+                {
+                    "date": d.isoformat(),
+                    "carbs_g": carbs,
+                    "protein_g": protein,
+                    "fat_g": fat,
+                    "energy_kcal": 4 * carbs + 4 * protein + 9 * fat,
+                }
+            )
+        d += timedelta(days=1)
+    with (ROOT / "nutrition" / "targets.csv").open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def main(out: Path | None = None) -> None:
+    global ROOT
+    if out is not None:
+        ROOT = out
+    for sub in ("whoop", "trainingpeaks", "nutrition"):
+        d = ROOT / sub
+        d.mkdir(parents=True, exist_ok=True)
+        for f in d.iterdir():
+            f.unlink()
+    make_whoop(random.Random(SEED))
+    make_workouts(random.Random(SEED + 3))
+    make_trainingpeaks(random.Random(SEED + 1))
+    make_nutrition(random.Random(SEED + 2))
+    print(f"fixtures written to {ROOT}")
+
+
+if __name__ == "__main__":
+    import sys
+
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else None)

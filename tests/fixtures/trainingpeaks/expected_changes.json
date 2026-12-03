@@ -1,0 +1,14 @@
+{
+  "moved": [
+    "tp-fixture-008@synthetic.invalid"
+  ],
+  "removed": [
+    "tp-fixture-010@synthetic.invalid"
+  ],
+  "added": [
+    "tp-fixture-100@synthetic.invalid"
+  ],
+  "left_window": [
+    "tp-fixture-000@synthetic.invalid"
+  ]
+}

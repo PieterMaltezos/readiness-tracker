@@ -1,0 +1,166 @@
+-- Every table carries athlete_id and every key includes it.
+-- Times are stored as TIMESTAMPTZ (UTC); durations in minutes.
+
+CREATE TABLE IF NOT EXISTS raw_payloads (
+    athlete_id  VARCHAR     NOT NULL,
+    source      VARCHAR     NOT NULL,
+    endpoint    VARCHAR     NOT NULL,
+    fetched_at  TIMESTAMPTZ NOT NULL,
+    payload     JSON        NOT NULL
+);  -- append only
+
+CREATE TABLE IF NOT EXISTS sync_state (
+    athlete_id      VARCHAR     NOT NULL,
+    source          VARCHAR     NOT NULL,
+    resource        VARCHAR     NOT NULL,
+    last_success_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, source, resource)
+);
+
+CREATE TABLE IF NOT EXISTS whoop_cycle (
+    athlete_id         VARCHAR NOT NULL,
+    cycle_id           BIGINT  NOT NULL,
+    start_at           TIMESTAMPTZ NOT NULL,
+    end_at             TIMESTAMPTZ,          -- NULL while the cycle is ongoing
+    timezone_offset    VARCHAR,
+    score_state        VARCHAR NOT NULL,
+    strain             DOUBLE,
+    kilojoule          DOUBLE,
+    average_heart_rate INTEGER,
+    max_heart_rate     INTEGER,
+    created_at         TIMESTAMPTZ NOT NULL,
+    updated_at         TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, cycle_id)
+);
+
+CREATE TABLE IF NOT EXISTS whoop_sleep (
+    athlete_id        VARCHAR NOT NULL,
+    sleep_id          VARCHAR NOT NULL,      -- UUID in v2
+    cycle_id          BIGINT  NOT NULL,
+    start_at          TIMESTAMPTZ NOT NULL,
+    end_at            TIMESTAMPTZ NOT NULL,
+    timezone_offset   VARCHAR,
+    wake_date         DATE    NOT NULL,      -- local date of end_at in the athlete's timezone
+    nap               BOOLEAN NOT NULL,
+    score_state       VARCHAR NOT NULL,
+    in_bed_min        DOUBLE,
+    awake_min         DOUBLE,
+    no_data_min       DOUBLE,
+    light_min         DOUBLE,
+    sws_min           DOUBLE,
+    rem_min           DOUBLE,
+    asleep_min        DOUBLE,                -- light + slow wave + REM
+    need_min          DOUBLE,                -- sum of WHOOP sleep_needed components
+    sleep_cycle_count INTEGER,
+    disturbance_count INTEGER,
+    respiratory_rate  DOUBLE,
+    performance_pct   DOUBLE,
+    consistency_pct   DOUBLE,
+    efficiency_pct    DOUBLE,
+    created_at        TIMESTAMPTZ NOT NULL,
+    updated_at        TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, sleep_id)
+);
+
+CREATE TABLE IF NOT EXISTS whoop_recovery (
+    athlete_id         VARCHAR NOT NULL,
+    cycle_id           BIGINT  NOT NULL,
+    sleep_id           VARCHAR NOT NULL,
+    score_state        VARCHAR NOT NULL,
+    user_calibrating   BOOLEAN,
+    recovery_score     DOUBLE,
+    resting_heart_rate DOUBLE,
+    hrv_rmssd_ms       DOUBLE,
+    spo2_pct           DOUBLE,
+    skin_temp_c        DOUBLE,
+    created_at         TIMESTAMPTZ NOT NULL,
+    updated_at         TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, cycle_id)
+);
+
+CREATE TABLE IF NOT EXISTS whoop_workout (
+    athlete_id       VARCHAR NOT NULL,
+    workout_id       VARCHAR NOT NULL,       -- UUID in v2
+    start_at         TIMESTAMPTZ NOT NULL,
+    end_at           TIMESTAMPTZ NOT NULL,
+    timezone_offset  VARCHAR,
+    local_date       DATE    NOT NULL,
+    sport_name       VARCHAR,
+    sport_id         INTEGER,
+    score_state      VARCHAR NOT NULL,
+    strain           DOUBLE,
+    average_heart_rate INTEGER,
+    max_heart_rate   INTEGER,
+    kilojoule        DOUBLE,
+    percent_recorded DOUBLE,
+    distance_m       DOUBLE,
+    altitude_gain_m  DOUBLE,
+    zone0_min DOUBLE, zone1_min DOUBLE, zone2_min DOUBLE,
+    zone3_min DOUBLE, zone4_min DOUBLE, zone5_min DOUBLE,
+    created_at       TIMESTAMPTZ NOT NULL,
+    updated_at       TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, workout_id)
+);
+
+-- TrainingPeaks (and later intervals.icu) planned sessions, keyed on the feed UID.
+CREATE TABLE IF NOT EXISTS planned_session (
+    athlete_id    VARCHAR NOT NULL,
+    uid           VARCHAR NOT NULL,
+    date          DATE    NOT NULL,          -- local calendar date
+    title         VARCHAR NOT NULL,
+    description   VARCHAR,
+    duration_min  DOUBLE,
+    planned_tss   DOUBLE,                    -- often missing in the feed
+    intensity_est VARCHAR NOT NULL,          -- easy | moderate | hard | unknown
+    sport         VARCHAR,                   -- from "Workout type:" or the title prefix
+    completed     BOOLEAN NOT NULL DEFAULT FALSE,
+    actual_duration_min DOUBLE,              -- actuals are kept out of description
+    tags          VARCHAR[],                 -- extra load besides intensity, e.g. heat
+    first_seen_at TIMESTAMPTZ NOT NULL,
+    last_seen_at  TIMESTAMPTZ NOT NULL,
+    removed_at    TIMESTAMPTZ,               -- set when gone from the feed window
+    PRIMARY KEY (athlete_id, uid)
+);
+
+-- Columns added after the first release: keep existing databases in step.
+ALTER TABLE planned_session ADD COLUMN IF NOT EXISTS tags VARCHAR[];
+
+-- Append-style log of every add, move, change, removal and restore.
+CREATE TABLE IF NOT EXISTS planned_session_history (
+    athlete_id    VARCHAR NOT NULL,
+    uid           VARCHAR NOT NULL,
+    seen_at       TIMESTAMPTZ NOT NULL,
+    change        VARCHAR NOT NULL,          -- added | moved | changed | removed | restored
+    date          DATE    NOT NULL,
+    previous_date DATE,
+    title         VARCHAR,
+    duration_min  DOUBLE,
+    intensity_est VARCHAR,
+    PRIMARY KEY (athlete_id, uid, seen_at)
+);
+
+-- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
+-- local date, joined to its recovery. If two main sleeps end on one date, the
+-- later one wins.
+CREATE OR REPLACE VIEW whoop_daily AS
+SELECT
+    s.athlete_id,
+    s.wake_date,
+    s.sleep_id,
+    s.score_state      AS sleep_state,
+    s.asleep_min,
+    s.need_min,
+    r.score_state      AS recovery_state,
+    r.recovery_score,
+    r.resting_heart_rate,
+    r.hrv_rmssd_ms
+FROM (
+    SELECT *, row_number() OVER (
+        PARTITION BY athlete_id, wake_date ORDER BY end_at DESC
+    ) AS rn
+    FROM whoop_sleep
+    WHERE NOT nap
+) s
+LEFT JOIN whoop_recovery r
+    ON r.athlete_id = s.athlete_id AND r.sleep_id = s.sleep_id
+WHERE s.rn = 1;

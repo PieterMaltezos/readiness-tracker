@@ -1,0 +1,36 @@
+{
+  "records": [
+    {
+      "id": "744ad6f8-05fe-4288-bec5-c2e3bc322bd5",
+      "v1_id": null,
+      "user_id": 10001,
+      "created_at": "2026-09-01T17:16:00.000Z",
+      "updated_at": "2026-09-01T17:28:00.000Z",
+      "start": "2026-09-01T16:16:00.000Z",
+      "end": "2026-09-01T17:13:00.000Z",
+      "timezone_offset": "+02:00",
+      "sport_name": "weightlifting",
+      "sport_id": 45,
+      "score_state": "SCORED",
+      "score": {
+        "strain": 13.87,
+        "average_heart_rate": 129,
+        "max_heart_rate": 153,
+        "kilojoule": 3077.3,
+        "percent_recorded": 100.0,
+        "distance_meter": null,
+        "altitude_gain_meter": null,
+        "altitude_change_meter": null,
+        "zone_durations": {
+          "zone_zero_milli": 873059,
+          "zone_one_milli": 238342,
+          "zone_two_milli": 761280,
+          "zone_three_milli": 478539,
+          "zone_four_milli": 762723,
+          "zone_five_milli": 306054
+        }
+      }
+    }
+  ],
+  "next_token": null
+}

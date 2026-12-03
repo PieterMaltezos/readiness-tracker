@@ -1,0 +1,397 @@
+{
+  "records": [
+    {
+      "cycle_id": 500066,
+      "sleep_id": "d1815d7c-51ab-4f15-9718-d55d5dee45e0",
+      "user_id": 10001,
+      "created_at": "2026-11-05T06:39:29.241Z",
+      "updated_at": "2026-11-05T06:54:29.241Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 38.0,
+        "resting_heart_rate": 46.9,
+        "hrv_rmssd_milli": 56.365,
+        "spo2_percentage": 94.81,
+        "skin_temp_celsius": 33.44
+      }
+    },
+    {
+      "cycle_id": 500065,
+      "sleep_id": "e5ae1b5e-d602-4e23-bb35-93c39739ba11",
+      "user_id": 10001,
+      "created_at": "2026-11-04T05:56:03.363Z",
+      "updated_at": "2026-11-04T06:11:03.363Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 50.0,
+        "resting_heart_rate": 48.0,
+        "hrv_rmssd_milli": 61.896,
+        "spo2_percentage": 96.07,
+        "skin_temp_celsius": 33.71
+      }
+    },
+    {
+      "cycle_id": 500064,
+      "sleep_id": "20f38b5e-53a9-429f-957c-6c11a6ae351f",
+      "user_id": 10001,
+      "created_at": "2026-11-03T06:36:54.425Z",
+      "updated_at": "2026-11-03T06:51:54.425Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 44.0,
+        "resting_heart_rate": 48.2,
+        "hrv_rmssd_milli": 59.057,
+        "spo2_percentage": 94.95,
+        "skin_temp_celsius": 33.79
+      }
+    },
+    {
+      "cycle_id": 500063,
+      "sleep_id": "cbcdd8f1-6ba2-42fe-9555-a51913fcbed8",
+      "user_id": 10001,
+      "created_at": "2026-11-02T05:26:33.860Z",
+      "updated_at": "2026-11-02T05:41:33.860Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 51.0,
+        "resting_heart_rate": 47.1,
+        "hrv_rmssd_milli": 62.435,
+        "spo2_percentage": 94.95,
+        "skin_temp_celsius": 33.63
+      }
+    },
+    {
+      "cycle_id": 500062,
+      "sleep_id": "975e80bc-db45-4754-a80a-09b3fd925aa4",
+      "user_id": 10001,
+      "created_at": "2026-11-01T05:17:48.190Z",
+      "updated_at": "2026-11-01T05:32:48.190Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 61.0,
+        "resting_heart_rate": 46.0,
+        "hrv_rmssd_milli": 66.866,
+        "spo2_percentage": 97.87,
+        "skin_temp_celsius": 33.54
+      }
+    },
+    {
+      "cycle_id": 500061,
+      "sleep_id": "5c510312-7589-463d-b007-8875cf34f1db",
+      "user_id": 10001,
+      "created_at": "2026-10-31T06:16:37.177Z",
+      "updated_at": "2026-10-31T06:31:37.177Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 75.0,
+        "resting_heart_rate": 50.1,
+        "hrv_rmssd_milli": 73.202,
+        "spo2_percentage": 95.28,
+        "skin_temp_celsius": 33.3
+      }
+    },
+    {
+      "cycle_id": 500060,
+      "sleep_id": "b141a0a2-74d9-4aa4-a319-3522ecd30c1a",
+      "user_id": 10001,
+      "created_at": "2026-10-30T05:32:50.144Z",
+      "updated_at": "2026-10-30T05:47:50.144Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 48.0,
+        "resting_heart_rate": 48.7,
+        "hrv_rmssd_milli": 61.238,
+        "spo2_percentage": 95.52,
+        "skin_temp_celsius": 33.68
+      }
+    },
+    {
+      "cycle_id": 500059,
+      "sleep_id": "1d92a503-bfb8-4892-87d0-801b8bd47ee5",
+      "user_id": 10001,
+      "created_at": "2026-10-29T05:22:46.796Z",
+      "updated_at": "2026-10-29T05:37:46.796Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 86.0,
+        "resting_heart_rate": 49.0,
+        "hrv_rmssd_milli": 78.244,
+        "spo2_percentage": 94.13,
+        "skin_temp_celsius": 33.44
+      }
+    },
+    {
+      "cycle_id": 500058,
+      "sleep_id": "acc059d1-a7e5-4230-bed1-d17f42dc587d",
+      "user_id": 10001,
+      "created_at": "2026-10-28T05:07:47.090Z",
+      "updated_at": "2026-10-28T05:22:47.090Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 36.0,
+        "resting_heart_rate": 47.4,
+        "hrv_rmssd_milli": 55.512,
+        "spo2_percentage": 96.92,
+        "skin_temp_celsius": 33.18
+      }
+    },
+    {
+      "cycle_id": 500057,
+      "sleep_id": "8a67d8bc-8acc-472c-aa18-37918b841eb6",
+      "user_id": 10001,
+      "created_at": "2026-10-27T05:30:51.521Z",
+      "updated_at": "2026-10-27T05:45:51.521Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 54.0,
+        "resting_heart_rate": 48.0,
+        "hrv_rmssd_milli": 63.733,
+        "spo2_percentage": 95.37,
+        "skin_temp_celsius": 33.59
+      }
+    },
+    {
+      "cycle_id": 500056,
+      "sleep_id": "fcce7fab-723a-4faa-89b5-c1d3303ace18",
+      "user_id": 10001,
+      "created_at": "2026-10-26T05:58:19.200Z",
+      "updated_at": "2026-10-26T06:13:19.200Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 58.0,
+        "resting_heart_rate": 47.5,
+        "hrv_rmssd_milli": 65.507,
+        "spo2_percentage": 96.54,
+        "skin_temp_celsius": 33.52
+      }
+    },
+    {
+      "cycle_id": 500055,
+      "sleep_id": "503f5271-7cd7-4927-b153-cb39f9de7615",
+      "user_id": 10001,
+      "created_at": "2026-10-25T05:37:27.635Z",
+      "updated_at": "2026-10-25T05:52:27.635Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 47.0,
+        "resting_heart_rate": 48.1,
+        "hrv_rmssd_milli": 60.796,
+        "spo2_percentage": 97.26,
+        "skin_temp_celsius": 33.94
+      }
+    },
+    {
+      "cycle_id": 500054,
+      "sleep_id": "5252f5fa-c94f-4c3d-8deb-0d998fbfdc01",
+      "user_id": 10001,
+      "created_at": "2026-10-24T05:38:49.865Z",
+      "updated_at": "2026-10-24T05:53:49.865Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 30.0,
+        "resting_heart_rate": 49.8,
+        "hrv_rmssd_milli": 53.065,
+        "spo2_percentage": 97.29,
+        "skin_temp_celsius": 33.82
+      }
+    },
+    {
+      "cycle_id": 500053,
+      "sleep_id": "1960e4e1-56a0-4790-b00b-5eb55a835270",
+      "user_id": 10001,
+      "created_at": "2026-10-23T05:22:00.760Z",
+      "updated_at": "2026-10-23T05:37:00.760Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 45.0,
+        "resting_heart_rate": 46.8,
+        "hrv_rmssd_milli": 59.509,
+        "spo2_percentage": 95.94,
+        "skin_temp_celsius": 33.6
+      }
+    },
+    {
+      "cycle_id": 500052,
+      "sleep_id": "0834402f-137e-4f0e-9135-dc2ad116be16",
+      "user_id": 10001,
+      "created_at": "2026-10-22T05:53:02.937Z",
+      "updated_at": "2026-10-22T06:08:02.937Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 42.0,
+        "resting_heart_rate": 49.1,
+        "hrv_rmssd_milli": 58.469,
+        "spo2_percentage": 97.89,
+        "skin_temp_celsius": 33.62
+      }
+    },
+    {
+      "cycle_id": 500051,
+      "sleep_id": "c25a3271-abf3-4101-92dd-06921aa0b971",
+      "user_id": 10001,
+      "created_at": "2026-10-21T05:39:53.109Z",
+      "updated_at": "2026-10-21T05:54:53.109Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 60.0,
+        "resting_heart_rate": 48.1,
+        "hrv_rmssd_milli": 66.677,
+        "spo2_percentage": 96.76,
+        "skin_temp_celsius": 33.54
+      }
+    },
+    {
+      "cycle_id": 500050,
+      "sleep_id": "881fe565-d8ac-4745-a824-31b6cf92ba0b",
+      "user_id": 10001,
+      "created_at": "2026-10-20T05:11:04.486Z",
+      "updated_at": "2026-10-20T05:26:04.486Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 74.0,
+        "resting_heart_rate": 47.9,
+        "hrv_rmssd_milli": 72.901,
+        "spo2_percentage": 96.42,
+        "skin_temp_celsius": 33.77
+      }
+    },
+    {
+      "cycle_id": 500049,
+      "sleep_id": "9a7f8ebf-dae1-40bf-aa3b-221d37856c34",
+      "user_id": 10001,
+      "created_at": "2026-10-19T06:04:02.362Z",
+      "updated_at": "2026-10-19T06:19:02.362Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 46.0,
+        "resting_heart_rate": 49.0,
+        "hrv_rmssd_milli": 60.196,
+        "spo2_percentage": 95.11,
+        "skin_temp_celsius": 33.67
+      }
+    },
+    {
+      "cycle_id": 500048,
+      "sleep_id": "d215435f-2ffb-47fa-9223-2f24396f9d2e",
+      "user_id": 10001,
+      "created_at": "2026-10-18T04:59:03.521Z",
+      "updated_at": "2026-10-18T05:14:03.521Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 33.0,
+        "resting_heart_rate": 49.2,
+        "hrv_rmssd_milli": 54.141,
+        "spo2_percentage": 96.2,
+        "skin_temp_celsius": 33.58
+      }
+    },
+    {
+      "cycle_id": 500047,
+      "sleep_id": "bf354842-6646-4858-ac20-d3ef233ac5f1",
+      "user_id": 10001,
+      "created_at": "2026-10-17T06:00:52.244Z",
+      "updated_at": "2026-10-17T06:15:52.244Z",
+      "score_state": "UNSCORABLE"
+    },
+    {
+      "cycle_id": 500046,
+      "sleep_id": "d5d8b530-bcc6-4e8c-bdf1-95b4ec5cb506",
+      "user_id": 10001,
+      "created_at": "2026-10-16T05:22:41.576Z",
+      "updated_at": "2026-10-16T05:37:41.576Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 23.0,
+        "resting_heart_rate": 48.4,
+        "hrv_rmssd_milli": 49.782,
+        "spo2_percentage": 96.21,
+        "skin_temp_celsius": 33.61
+      }
+    },
+    {
+      "cycle_id": 500045,
+      "sleep_id": "1b7a091c-1298-45c5-82a0-795d5ae89841",
+      "user_id": 10001,
+      "created_at": "2026-10-15T05:05:49.394Z",
+      "updated_at": "2026-10-15T05:20:49.394Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 61.0,
+        "resting_heart_rate": 47.6,
+        "hrv_rmssd_milli": 67.174,
+        "spo2_percentage": 96.42,
+        "skin_temp_celsius": 33.95
+      }
+    },
+    {
+      "cycle_id": 500044,
+      "sleep_id": "2693f763-cc35-498e-b5d7-b619836ff78e",
+      "user_id": 10001,
+      "created_at": "2026-10-14T05:21:18.403Z",
+      "updated_at": "2026-10-14T05:36:18.403Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 32.0,
+        "resting_heart_rate": 48.4,
+        "hrv_rmssd_milli": 53.961,
+        "spo2_percentage": 94.63,
+        "skin_temp_celsius": 33.74
+      }
+    },
+    {
+      "cycle_id": 500043,
+      "sleep_id": "6178a5ff-c191-48cc-ab38-89a41f488d78",
+      "user_id": 10001,
+      "created_at": "2026-10-13T04:11:44.730Z",
+      "updated_at": "2026-10-13T04:26:44.730Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 53.0,
+        "resting_heart_rate": 48.7,
+        "hrv_rmssd_milli": 63.231,
+        "spo2_percentage": 96.96,
+        "skin_temp_celsius": 33.68
+      }
+    },
+    {
+      "cycle_id": 500042,
+      "sleep_id": "ff669527-0296-4866-957c-01584c9acbef",
+      "user_id": 10001,
+      "created_at": "2026-10-12T05:02:15.679Z",
+      "updated_at": "2026-10-12T05:17:15.679Z",
+      "score_state": "SCORED",
+      "score": {
+        "user_calibrating": false,
+        "recovery_score": 33.0,
+        "resting_heart_rate": 46.6,
+        "hrv_rmssd_milli": 54.343,
+        "spo2_percentage": 94.01,
+        "skin_temp_celsius": 33.39
+      }
+    }
+  ],
+  "next_token": "recovery-page-2"
+}

@@ -1,0 +1,542 @@
+[
+  {
+    "wake_date": "2026-09-01",
+    "sleep_end_utc": "2026-09-01T04:27:00.107Z",
+    "asleep_min": 462.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-02",
+    "sleep_end_utc": "2026-09-02T04:18:51.444Z",
+    "asleep_min": 439.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-03",
+    "sleep_end_utc": "2026-09-03T05:22:45.641Z",
+    "asleep_min": 465.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-04",
+    "sleep_end_utc": "2026-09-04T04:31:02.649Z",
+    "asleep_min": 428.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-05",
+    "sleep_end_utc": "2026-09-05T04:25:10.820Z",
+    "asleep_min": 458.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-06",
+    "sleep_end_utc": "2026-09-06T04:49:35.759Z",
+    "asleep_min": 447.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-07",
+    "sleep_end_utc": "2026-09-07T04:24:09.947Z",
+    "asleep_min": 429.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-08",
+    "sleep_end_utc": "2026-09-08T04:20:39.610Z",
+    "asleep_min": 466.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-09",
+    "sleep_end_utc": "2026-09-09T03:55:41.715Z",
+    "asleep_min": 409.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-10",
+    "sleep_end_utc": "2026-09-10T05:40:12.669Z",
+    "asleep_min": 483.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-11",
+    "sleep_end_utc": "2026-09-11T04:04:46.129Z",
+    "asleep_min": 449.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-12",
+    "sleep_end_utc": "2026-09-12T04:49:37.715Z",
+    "asleep_min": 426.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-13",
+    "sleep_end_utc": "2026-09-13T03:46:03.311Z",
+    "asleep_min": 397.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-14",
+    "sleep_end_utc": "2026-09-14T04:47:59.888Z",
+    "asleep_min": 442.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-15",
+    "sleep_end_utc": "2026-09-15T03:54:17.740Z",
+    "asleep_min": 446.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-16",
+    "sleep_end_utc": "2026-09-16T04:41:26.575Z",
+    "asleep_min": 433.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-17",
+    "sleep_end_utc": "2026-09-17T04:41:48.927Z",
+    "asleep_min": 400.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-18",
+    "sleep_end_utc": "2026-09-18T04:30:29.986Z",
+    "asleep_min": 454.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-19",
+    "sleep_end_utc": "2026-09-19T04:36:23.632Z",
+    "asleep_min": 465.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-20",
+    "sleep_end_utc": "2026-09-20T03:19:36.326Z",
+    "asleep_min": 399.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-21",
+    "sleep_end_utc": "2026-09-21T05:19:28.983Z",
+    "asleep_min": 465.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-22",
+    "sleep_end_utc": "2026-09-22T05:21:30.289Z",
+    "asleep_min": 486.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-23",
+    "sleep_end_utc": "2026-09-23T05:47:16.850Z",
+    "asleep_min": 477.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-24",
+    "sleep_end_utc": "2026-09-24T04:56:48.189Z",
+    "asleep_min": 434.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-25",
+    "sleep_end_utc": "2026-09-25T04:39:28.033Z",
+    "asleep_min": 463.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-26",
+    "sleep_end_utc": "2026-09-26T04:48:18.566Z",
+    "asleep_min": 471.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-27",
+    "sleep_end_utc": "2026-09-27T04:04:13.163Z",
+    "asleep_min": 417.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-28",
+    "sleep_end_utc": "2026-09-28T03:37:32.051Z",
+    "asleep_min": 412.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-29",
+    "sleep_end_utc": "2026-09-29T05:17:02.173Z",
+    "asleep_min": 499.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-09-30",
+    "sleep_end_utc": "2026-09-30T03:53:56.339Z",
+    "asleep_min": 406.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-01",
+    "sleep_end_utc": "2026-10-01T03:46:44.502Z",
+    "asleep_min": 407.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-02",
+    "sleep_end_utc": "2026-10-02T03:41:48.843Z",
+    "asleep_min": 407.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-04",
+    "sleep_end_utc": "2026-10-04T04:42:43.207Z",
+    "asleep_min": 446.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-05",
+    "sleep_end_utc": "2026-10-05T04:24:51.315Z",
+    "asleep_min": 446.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-06",
+    "sleep_end_utc": "2026-10-06T04:19:33.399Z",
+    "asleep_min": 450.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-07",
+    "sleep_end_utc": "2026-10-07T03:31:39.254Z",
+    "asleep_min": 378.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-08",
+    "sleep_end_utc": "2026-10-08T04:49:52.289Z",
+    "asleep_min": 431.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-09",
+    "sleep_end_utc": "2026-10-09T03:54:13.210Z",
+    "asleep_min": 411.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-10",
+    "sleep_end_utc": "2026-10-10T05:33:19.951Z",
+    "asleep_min": 496.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-11",
+    "sleep_end_utc": "2026-10-11T05:38:46.882Z",
+    "asleep_min": 466.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-12",
+    "sleep_end_utc": "2026-10-12T04:52:15.679Z",
+    "asleep_min": 416.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-13",
+    "sleep_end_utc": "2026-10-13T04:01:44.730Z",
+    "asleep_min": 395.4,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-14",
+    "sleep_end_utc": "2026-10-14T05:11:18.403Z",
+    "asleep_min": 491.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-15",
+    "sleep_end_utc": "2026-10-15T04:55:49.394Z",
+    "asleep_min": 452.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-16",
+    "sleep_end_utc": "2026-10-16T05:12:41.576Z",
+    "asleep_min": 486.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-17",
+    "sleep_end_utc": "2026-10-17T05:50:52.244Z",
+    "asleep_min": 479.3,
+    "recovery_state": "UNSCORABLE"
+  },
+  {
+    "wake_date": "2026-10-18",
+    "sleep_end_utc": "2026-10-18T04:49:03.521Z",
+    "asleep_min": 436.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-19",
+    "sleep_end_utc": "2026-10-19T05:54:02.362Z",
+    "asleep_min": 490.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-20",
+    "sleep_end_utc": "2026-10-20T05:01:04.486Z",
+    "asleep_min": 462.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-21",
+    "sleep_end_utc": "2026-10-21T05:29:53.109Z",
+    "asleep_min": 460.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-22",
+    "sleep_end_utc": "2026-10-22T05:43:02.937Z",
+    "asleep_min": 476.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-23",
+    "sleep_end_utc": "2026-10-23T05:12:00.760Z",
+    "asleep_min": 449.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-24",
+    "sleep_end_utc": "2026-10-24T05:28:49.865Z",
+    "asleep_min": 464.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-25",
+    "sleep_end_utc": "2026-10-25T05:27:27.635Z",
+    "asleep_min": 424.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-26",
+    "sleep_end_utc": "2026-10-26T05:48:19.200Z",
+    "asleep_min": 436.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-27",
+    "sleep_end_utc": "2026-10-27T05:20:51.521Z",
+    "asleep_min": 443.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-28",
+    "sleep_end_utc": "2026-10-28T04:57:47.090Z",
+    "asleep_min": 440.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-29",
+    "sleep_end_utc": "2026-10-29T05:12:46.796Z",
+    "asleep_min": 431.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-30",
+    "sleep_end_utc": "2026-10-30T05:22:50.144Z",
+    "asleep_min": 430.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-10-31",
+    "sleep_end_utc": "2026-10-31T06:06:37.177Z",
+    "asleep_min": 488.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-01",
+    "sleep_end_utc": "2026-11-01T05:07:48.190Z",
+    "asleep_min": 446.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-02",
+    "sleep_end_utc": "2026-11-02T05:16:33.860Z",
+    "asleep_min": 419.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-03",
+    "sleep_end_utc": "2026-11-03T06:26:54.425Z",
+    "asleep_min": 500.5,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-04",
+    "sleep_end_utc": "2026-11-04T05:46:03.363Z",
+    "asleep_min": 461.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-05",
+    "sleep_end_utc": "2026-11-05T06:29:29.241Z",
+    "asleep_min": 479.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-06",
+    "sleep_end_utc": "2026-11-06T04:45:59.885Z",
+    "asleep_min": 430.4,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-07",
+    "sleep_end_utc": "2026-11-07T05:53:48.218Z",
+    "asleep_min": 452.2,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-08",
+    "sleep_end_utc": "2026-11-08T05:43:59.236Z",
+    "asleep_min": 448.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-09",
+    "sleep_end_utc": "2026-11-09T05:55:05.998Z",
+    "asleep_min": 445.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-10",
+    "sleep_end_utc": "2026-11-10T04:02:33.253Z",
+    "asleep_min": 367.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-11",
+    "sleep_end_utc": "2026-11-11T05:26:52.137Z",
+    "asleep_min": 458.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-12",
+    "sleep_end_utc": "2026-11-12T05:03:07.499Z",
+    "asleep_min": 390.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-13",
+    "sleep_end_utc": "2026-11-13T05:44:41.211Z",
+    "asleep_min": 467.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-14",
+    "sleep_end_utc": "2026-11-14T06:28:19.249Z",
+    "asleep_min": 453.1,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-15",
+    "sleep_end_utc": "2026-11-15T04:34:09.889Z",
+    "asleep_min": 388.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-16",
+    "sleep_end_utc": "2026-11-16T05:11:41.563Z",
+    "asleep_min": 427.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-17",
+    "sleep_end_utc": "2026-11-17T05:32:37.213Z",
+    "asleep_min": 431.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-18",
+    "sleep_end_utc": "2026-11-18T05:41:04.885Z",
+    "asleep_min": 443.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-19",
+    "sleep_end_utc": "2026-11-19T05:54:31.074Z",
+    "asleep_min": 429.6,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-20",
+    "sleep_end_utc": "2026-11-20T05:48:16.396Z",
+    "asleep_min": 471.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-21",
+    "sleep_end_utc": "2026-11-21T06:07:39.109Z",
+    "asleep_min": 463.5,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-22",
+    "sleep_end_utc": "2026-11-22T05:18:43.949Z",
+    "asleep_min": 463.5,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-23",
+    "sleep_end_utc": "2026-11-23T05:03:49.623Z",
+    "asleep_min": 444.7,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-24",
+    "sleep_end_utc": "2026-11-24T03:35:34.627Z",
+    "asleep_min": 359.8,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-25",
+    "sleep_end_utc": "2026-11-25T05:20:48.787Z",
+    "asleep_min": 430.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-26",
+    "sleep_end_utc": "2026-11-26T04:47:36.482Z",
+    "asleep_min": 430.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-27",
+    "sleep_end_utc": "2026-11-27T04:38:00.911Z",
+    "asleep_min": 352.9,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-28",
+    "sleep_end_utc": "2026-11-28T05:17:34.398Z",
+    "asleep_min": 395.3,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-29",
+    "sleep_end_utc": "2026-11-29T05:31:35.073Z",
+    "asleep_min": 413.0,
+    "recovery_state": "SCORED"
+  },
+  {
+    "wake_date": "2026-11-30",
+    "sleep_end_utc": "2026-11-30T06:22:08.705Z",
+    "asleep_min": 460.8,
+    "recovery_state": "PENDING_SCORE"
+  }
+]

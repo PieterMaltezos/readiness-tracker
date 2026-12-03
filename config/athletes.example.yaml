@@ -1,0 +1,10 @@
+# Copy to config/athletes.yaml (gitignored). No secrets here: they come from
+# READINESS_ATHLETE_<ID>__<NAME> environment variables.
+athletes:
+  - id: me
+    display_name: Me
+    timezone: Europe/Brussels
+    recovery_source: whoop        # whoop | intervals | none
+    plan_source: trainingpeaks_ics  # trainingpeaks_ics | intervals | none
+    nutrition_source: manual      # manual | none
+    sleep_need_hours: 8.0         # fallback when the recovery source gives no sleep need
