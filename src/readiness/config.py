@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     whoop_redirect_uri: str = "http://localhost:8765/callback"
     intervals_api_key: SecretStr | None = None
 
+    # Morning job: re-check every poll minutes until today's recovery is scored,
+    # for at most wait minutes, then publish whatever is known.
+    morning_poll_minutes: int = Field(default=10, ge=1, le=60)
+    morning_wait_minutes: int = Field(default=120, ge=0, le=360)
+
     @field_validator("timezone")
     @classmethod
     def _valid_tz(cls, v: str) -> str:
@@ -53,6 +58,11 @@ class NutritionSourceKind(StrEnum):
     NONE = "none"
 
 
+class NotifierKind(StrEnum):
+    INTERVALS_NOTE = "intervals_note"
+    NONE = "none"
+
+
 class Athlete(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9_]{1,32}$")
     display_name: str
@@ -60,6 +70,7 @@ class Athlete(BaseModel):
     recovery_source: RecoverySourceKind = RecoverySourceKind.NONE
     plan_source: PlanSourceKind = PlanSourceKind.NONE
     nutrition_source: NutritionSourceKind = NutritionSourceKind.NONE
+    notifier: NotifierKind = NotifierKind.NONE
     sleep_need_hours: float = Field(default=8.0, gt=0, le=14)
 
     @field_validator("timezone")

@@ -12,8 +12,8 @@ The code keeps a `NutritionSource` interface so it can be added later, for
 example by reading carbohydrate entries from intervals.icu wellness data.
 
 The tool **advises only**. It never changes planned workouts; the coach owns the
-plan. Its only write to an outside service will be its own daily note in the
-intervals.icu calendar (phase 6).
+plan. Its only write to an outside service is its own daily note in the
+intervals.icu calendar, which the coach can see.
 
 Version 1 is for one athlete. The code is multi-athlete from day one (every
 record carries `athlete_id`, secrets and tokens are per athlete) so consenting
@@ -24,7 +24,7 @@ athletes can be added later through intervals.icu.
 ```
  WHOOP v2 API ──┐                          ┌─> status + reasons ──> dashboard (Streamlit)
  (OAuth)        ├─> DuckDB (raw + tables) ─┤
- TrainingPeaks ─┘    one file, local        └─> daily note in intervals.icu (phase 6)
+ TrainingPeaks ─┘    one file, local        └─> daily note in intervals.icu
  .ics feed
 ```
 
@@ -56,7 +56,7 @@ athletes can be added later through intervals.icu.
 | 3 | Baselines and status rules | done, verified on real data |
 | 4 | Dashboard | done |
 | 5 | Nutrition | skipped for version 1 (Hexis has no API) |
-| 6 | Morning job, intervals.icu note, failure email, server, backups | next |
+| 6 | Morning job, intervals.icu note, local daily schedule | done, verified live; 7-day unattended run pending |
 | 7 | Athletes through intervals.icu | after phase 6 |
 
 ## Setup
@@ -115,26 +115,71 @@ The feed covers 5 days back and 14 ahead (races further ahead also appear). Each
 sync logs adds, moves, content changes, removals and restores. Removals are only
 inferred inside the window, and an empty feed never removes anything.
 
+### intervals.icu note
+
+In intervals.icu: Settings, Developer Settings. Copy the API key into `.env` as
+`READINESS_INTERVALS_API_KEY` and your athlete id (`i123456`) as
+`READINESS_ATHLETE_ME__INTERVALS_ATHLETE_ID`. In `config/athletes.yaml`, set
+`notifier: intervals_note` (or `none` to skip the note).
+
+The note sits on the day itself: the status in the title (`🟢 Readiness: Go`),
+the flagged reasons in the body (all reasons when nothing is flagged). There is
+one note per athlete and day. Running again updates it; it is never duplicated.
+The tool only ever edits notes that carry its own `external_id`
+(`readiness:<athlete>:<date>`), never your coach's notes or any workout.
+
 ## Daily use
 
+One command does the whole morning:
+
 ```bash
-uv run readiness whoop-sync --athlete me
-uv run readiness tp-sync --athlete me
+uv run readiness morning
+```
+
+It syncs WHOOP and TrainingPeaks, then waits for today's recovery to be scored
+(checking every 10 minutes for up to 2 hours; `READINESS_MORNING_POLL_MINUTES`,
+`READINESS_MORNING_WAIT_MINUTES`). Then it stores the status and publishes the
+note. If recovery is still not scored, the note says `insufficient data`; a later
+run that day replaces it. `--no-wait` skips the waiting.
+
+### Run it every morning on your laptop
+
+```bash
+uv run readiness schedule --time 07:00            # show what would be installed
+uv run readiness schedule --time 07:00 --install
+uv run readiness schedule --remove
+```
+
+- **macOS:** a launchd agent in `~/Library/LaunchAgents`. If the Mac is asleep at
+  that time, the job runs when it wakes.
+- **Linux:** a systemd user timer with catch-up after sleep (`Persistent=true`).
+  Run `loginctl enable-linger $USER` if it should run while you are logged out.
+- **Windows** is not supported; run `readiness morning` from Task Scheduler by hand.
+
+Nothing runs while the laptop is off, so no note appears that day. Run the command
+by hand later, or choose a time when the laptop is usually on.
+
+Logs go to `data/logs/morning.log` (rotated). When a run fails, the job shows a
+desktop notification and writes `data/logs/last_failure.txt`. The next successful
+run deletes the file. Only one morning job runs at a time.
+
+### Looking at it yourself
+
+```bash
 uv run readiness status --athlete me
 uv run readiness dashboard --athlete me
 ```
 
-The dashboard listens on http://127.0.0.1:8501 only. On the server it will be
-reached over Tailscale (or an SSH tunnel), never a public port. Add `--date
+The dashboard listens on http://127.0.0.1:8501 only, never on a public port. To
+reach it from another device, use Tailscale or an SSH tunnel. Add `--date
 2026-11-28` to look at another day, or `--fixtures` to see it with synthetic data.
-
-Phase 6 replaces the first three commands with a scheduled morning job.
+`whoop-sync` and `tp-sync` still exist for manual syncs.
 
 ## Configuration
 
 | File | Holds | Committed |
 |---|---|---|
-| `.env` | client ID and secret, feed URLs, paths | no |
+| `.env` | client ID and secret, API key, feed URLs, paths | no |
 | `config/athletes.yaml` | athletes, timezone, which sources each one has | no |
 | `config/rules.yaml` | status thresholds and `rule_version` | yes |
 | `data/` | database and per-athlete OAuth tokens (mode 0600) | no |
@@ -174,7 +219,8 @@ src/readiness/
   storage/   db.py, schema.sql
   model/     baselines.py, rules.py
   app/       dashboard.py, data.py, fixtures.py
-  notify/    base.py (intervals.icu note in phase 6)
+  notify/    base.py, intervals_note.py, local.py (failure alerts)
+  jobs/      morning.py (the daily job), schedule.py (launchd / systemd)
   cli.py     the `readiness` command
 config/      rules.yaml, athletes.example.yaml
 tests/       tests and synthetic fixtures
@@ -182,6 +228,5 @@ tests/       tests and synthetic fixtures
 
 ## Open questions
 
-- Which email provider sends job-failure alerts?
-- Who can see notes in the intervals.icu calendar (coach, followers)?
-- Which EU server provider hosts the morning job?
+- Should the job later move to an always-on machine, so it runs while the laptop
+  is closed? The code does not depend on where it runs.

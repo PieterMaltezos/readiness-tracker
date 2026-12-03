@@ -154,6 +154,16 @@ CREATE TABLE IF NOT EXISTS daily_readiness (
 
 ALTER TABLE whoop_sleep ADD COLUMN IF NOT EXISTS need_baseline_min DOUBLE;
 
+-- The intervals.icu note this tool created for each athlete and day.
+CREATE TABLE IF NOT EXISTS intervals_note (
+    athlete_id   VARCHAR NOT NULL,
+    date         DATE    NOT NULL,
+    event_id     BIGINT  NOT NULL,
+    status       VARCHAR NOT NULL,
+    published_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, date)
+);
+
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
 -- local date, joined to its recovery. If two main sleeps end on one date, the
 -- later one wins.

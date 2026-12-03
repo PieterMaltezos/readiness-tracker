@@ -199,6 +199,83 @@ def cmd_dashboard(settings: Settings, args: argparse.Namespace) -> int:
     return subprocess.call(cmd)
 
 
+def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
+    from logging.handlers import RotatingFileHandler
+
+    from readiness.config import load_rules
+    from readiness.jobs.morning import JobError, MorningJob, single_instance
+    from readiness.notify.local import alert_failure, clear_failure
+
+    logs = settings.data_dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    fh = RotatingFileHandler(logs / "morning.log", maxBytes=1_000_000, backupCount=5)
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    fh.setLevel(logging.INFO)
+    logging.getLogger().addHandler(fh)
+    logging.getLogger().setLevel(logging.INFO)
+    log = logging.getLogger("readiness.morning")
+
+    try:
+        athletes = load_athletes(settings.athletes_file).athletes
+        if args.athlete:
+            athletes = [a for a in athletes if a.id == args.athlete]
+            if not athletes:
+                raise JobError(f"unknown athlete {args.athlete}")
+        rules = load_rules(settings.rules_file)
+        failures: list[str] = []
+        with (
+            single_instance(logs / "morning.lock"),
+            httpx.Client(timeout=30) as http,
+            Database(settings.data_dir / "readiness.duckdb") as db,
+        ):
+            job = MorningJob(settings, rules, db, http)
+            if args.no_wait:
+                settings.morning_wait_minutes = 0
+            for athlete in athletes:
+                run = job.run_athlete(athlete)
+                note = f"note {run.note_event_id}" if run.note_event_id else "no note"
+                log.info(
+                    "%s: %s, %s, waited %.0f min", athlete.id, run.status, note, run.waited_min
+                )
+                print(f"{athlete.id}: {run.status} ({note}, waited {run.waited_min:.0f} min)")
+                failures += [f"{athlete.id}: {e}" for e in run.errors]
+    except Exception as exc:  # anything unexpected still raises an alert
+        failures = [f"job: {exc}"]
+        log.exception("morning job crashed")
+    if failures:
+        for f in failures:
+            log.error(f)
+            print(f, file=sys.stderr)
+        alert_failure(settings.data_dir, failures)
+        return 1
+    clear_failure(settings.data_dir)
+    return 0
+
+
+def cmd_schedule(settings: Settings, args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from readiness.jobs import schedule
+
+    repo = Path.cwd().resolve()
+    try:
+        sf = schedule.build(repo, args.time)
+    except ValueError as exc:
+        sys.exit(str(exc))
+    if args.remove:
+        schedule.remove(sf)
+        print("Schedule removed.")
+        return 0
+    if not args.install:
+        for path, content in sf.files.items():
+            print(f"# {path}\n{content}")
+        print("Run again with --install to write these files and activate them.")
+        return 0
+    schedule.install(sf)
+    print(f"Morning job scheduled daily at {args.time}. Logs: {repo / 'data' / 'logs'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="readiness")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -239,6 +316,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--date", help="show another day, e.g. 2026-11-28")
     p.add_argument("--port", type=int, default=8501)
     p.set_defaults(func=cmd_dashboard)
+
+    p = sub.add_parser("morning", help="sync, wait for recovery, compute status, publish note")
+    p.add_argument("--athlete", help="only this athlete (default: all)")
+    p.add_argument("--no-wait", action="store_true", help="do not wait for recovery scoring")
+    p.set_defaults(func=cmd_morning)
+
+    p = sub.add_parser("schedule", help="run the morning job daily on this computer")
+    p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--install", action="store_true", help="write and activate the schedule")
+    g.add_argument("--remove", action="store_true", help="deactivate and delete it")
+    p.set_defaults(func=cmd_schedule)
 
     args = parser.parse_args(argv)
     # Per-athlete secrets are read from the environment; make .env visible there

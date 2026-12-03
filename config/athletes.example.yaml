@@ -7,4 +7,5 @@ athletes:
     recovery_source: whoop        # whoop | intervals | none
     plan_source: trainingpeaks_ics  # trainingpeaks_ics | intervals | none
     nutrition_source: none        # none (nutrition is not in version 1)
+    notifier: intervals_note      # intervals_note | none
     sleep_need_hours: 8.0         # fallback when the recovery source gives no sleep need
