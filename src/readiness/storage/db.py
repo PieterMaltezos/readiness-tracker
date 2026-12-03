@@ -12,7 +12,12 @@ import duckdb
 
 
 class Database:
-    def __init__(self, path: Path | str = ":memory:") -> None:
+    def __init__(self, path: Path | str = ":memory:", read_only: bool = False) -> None:
+        """read_only: for viewers such as the dashboard. Skips the schema update, so
+        open the file once normally after upgrading (the morning job does)."""
+        if read_only:
+            self.con = duckdb.connect(str(path), read_only=True)
+            return
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.con = duckdb.connect(str(path))

@@ -294,17 +294,41 @@ def store_feed(
     tz: ZoneInfo,
     now: datetime | None = None,
 ) -> SyncResult:
-    """Upsert events, record history, and mark removals inside the feed window."""
+    """Parse the feed, keep the raw text, and store the events."""
     now = now or datetime.now(UTC)
     as_of = now.astimezone(tz).date()
-    lo, hi = removal_window(as_of)
     events = parse_feed(ics, tz)
     db.append_raw(athlete_id, SOURCE, "ics", {"ics": ics.decode("utf-8", "replace")})
-    res = SyncResult(as_of=as_of, seen=len(events))
+    res = store_events(
+        db, athlete_id, SOURCE, events, removal_window(as_of), now, as_of, trust_empty=False
+    )
+    db.set_sync_state(athlete_id, SOURCE, "ics", now)
+    return res
 
+
+def store_events(
+    db: Database,
+    athlete_id: str,
+    source: str,
+    events: list[FeedEvent],
+    removal: tuple[date, date],
+    now: datetime,
+    as_of: date,
+    trust_empty: bool = False,
+) -> SyncResult:
+    """Upsert planned sessions from one source, record history, and mark sessions
+    of that source that disappeared inside the removal window. Sessions from other
+    sources are never touched. With trust_empty False, an empty list is treated as
+    a fetch problem rather than "everything was removed"."""
+    lo, hi = removal
+    res = SyncResult(as_of=as_of, seen=len(events))
     existing = {
         r["uid"]: r
-        for r in db.query("SELECT * FROM planned_session WHERE athlete_id = ?", [athlete_id])
+        for r in db.query(
+            "SELECT * FROM planned_session WHERE athlete_id = ? "
+            "AND coalesce(source, 'trainingpeaks') = ?",
+            [athlete_id, source],
+        )
     }
     history: list[dict] = []
     rows: list[dict] = []
@@ -346,6 +370,7 @@ def store_feed(
                 "completed": e.completed,
                 "actual_duration_min": e.actual_duration_min,
                 "tags": e.tags,
+                "source": source,
                 "first_seen_at": first_seen,
                 "last_seen_at": now,
                 "removed_at": None,
@@ -366,13 +391,11 @@ def store_feed(
                 }
             )
 
-    # Removal: previously active, dated inside today's window, absent from the feed.
-    # An empty feed is treated as a fetch problem, not as "everything was removed".
-    feed_uids = {e.uid for e in events}
-    if events:
+    seen_uids = {e.uid for e in events}
+    if events or trust_empty:
         for uid, old in existing.items():
-            if old["removed_at"] is None and uid not in feed_uids and lo <= old["date"] <= hi:
-                rows.append({**old, "removed_at": now})  # keep everything else as stored
+            if old["removed_at"] is None and uid not in seen_uids and lo <= old["date"] <= hi:
+                rows.append({**old, "source": source, "removed_at": now})
                 res.removed.append(uid)
                 history.append(
                     {
@@ -388,16 +411,17 @@ def store_feed(
                     }
                 )
     elif existing:
-        log.warning("feed for %s is empty; not marking any session as removed", athlete_id)
+        log.warning(
+            "%s plan for %s is empty; not marking any session as removed", source, athlete_id
+        )
 
     db.upsert("planned_session", rows)
     db.upsert("planned_session_history", history)
-    db.set_sync_state(athlete_id, SOURCE, "ics", now)
     return res
 
 
 class TrainingPeaksPlanSource:
-    """Active (not removed) planned sessions from the database."""
+    """Active (not removed) planned sessions from the database, whatever their source."""
 
     name = SOURCE
 
@@ -418,6 +442,7 @@ class TrainingPeaksPlanSource:
                 title=r["title"],
                 description=r["description"] or "",
                 duration_min=r["duration_min"],
+                planned_tss=r["planned_tss"],
                 intensity_est=Intensity(r["intensity_est"]),
                 tags=list(r["tags"] or []),
             )

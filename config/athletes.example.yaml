@@ -7,5 +7,16 @@ athletes:
     recovery_source: whoop        # whoop | intervals | none
     plan_source: trainingpeaks_ics  # trainingpeaks_ics | intervals | none
     nutrition_source: none        # none (nutrition is not in version 1)
-    notifier: intervals_note      # intervals_note | none
+    notifier: none                # none | intervals_note (daily note in intervals.icu)
     sleep_need_hours: 8.0         # fallback when the recovery source gives no sleep need
+    # intervals_athlete_id: i123456  # or READINESS_ATHLETE_ME__INTERVALS_ATHLETE_ID
+
+  # An athlete you coach in intervals.icu (`readiness athletes --add` writes these).
+  - id: rider_a
+    display_name: Rider A
+    timezone: Europe/Brussels
+    intervals_athlete_id: i900001
+    recovery_source: intervals
+    plan_source: intervals
+    notifier: none
+    sleep_need_hours: 8.0

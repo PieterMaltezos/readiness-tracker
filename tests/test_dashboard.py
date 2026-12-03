@@ -55,15 +55,34 @@ def test_every_status_has_icon_label_and_colour():
         assert icon and label and colour.startswith("#")
 
 
-def test_page_renders_headless_with_fixtures(monkeypatch, repo):
+def _app(monkeypatch, repo, *argv):
     from streamlit.testing.v1 import AppTest
 
     import readiness.app
 
     page = str(next(iter(readiness.app.__path__))) + "/dashboard.py"
     monkeypatch.setenv("READINESS_RULES_FILE", str(repo / "config" / "rules.yaml"))
-    monkeypatch.setattr("sys.argv", ["dashboard", "--fixtures"])
-    at = AppTest.from_file(page, default_timeout=60).run()
+    monkeypatch.setattr("sys.argv", ["dashboard", "--fixtures", *argv])
+    return AppTest.from_file(page, default_timeout=60)
+
+
+def test_team_page_renders_headless(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception, at.exception
+    assert at.title[0].value.startswith("Team")
+    table = at.dataframe[0].value
+    assert list(table["Athlete"]) == ["Me", "Rider B", "Rider C", "Rider A"]
+    assert table["Status"].iloc[0].endswith("Talk to coach")
+    assert "high risk" in table.loc[table["Athlete"] == "Rider B", "Form"].iloc[0]
+    # choosing an athlete opens their page
+    at.selectbox[0].set_value("Rider B").run()
+    assert not at.exception, at.exception
+    assert any("Training load" in h.value for h in at.subheader)
+    assert at.query_params["athlete"] in ("rider_b", ["rider_b"])
+
+
+def test_athlete_page_renders_headless_with_fixtures(monkeypatch, repo):
+    at = _app(monkeypatch, repo, "--athlete", "me").run()
     assert not at.exception, at.exception
     text = " ".join(m.value for m in at.markdown)
     assert "Talk to coach" in text

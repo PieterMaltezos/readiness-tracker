@@ -1,7 +1,8 @@
 """Streamlit dashboard. Read-only: it never writes to the database or any service.
 
-uv run readiness dashboard --athlete me            # real data
-uv run readiness dashboard --athlete me --fixtures  # synthetic data
+uv run readiness dashboard                  # team overview, then any athlete
+uv run readiness dashboard --athlete me     # open on one athlete
+uv run readiness dashboard --fixtures       # synthetic data
 """
 
 from __future__ import annotations
@@ -11,61 +12,67 @@ import sys
 from datetime import date, datetime
 
 import altair as alt
+import duckdb
 import pandas as pd
 import streamlit as st
 
-from readiness.app.data import STATUS_STYLE, DashboardData, load
-from readiness.config import Athlete, Settings, load_athletes, load_rules
+from readiness.app.data import STATUS_STYLE, TEAM_DAYS, DashboardData, TeamRow, load, load_team
+from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
+from readiness.model.load import LoadSummary
 from readiness.model.rules import Level
 from readiness.sources.base import PlannedSession
 from readiness.storage.db import Database
 
 # Reference palette: categorical slot 1 for the measured series, neutrals for context.
 SERIES = "#257de0"
+FATIGUE = "#f47230"  # categorical slot 2
 NEUTRAL = "#9c9c9c"
 BAND = "#cfcfcf"
 NEED = "#444444"  # reads over the blue bars
 INTENSITY_LABEL = {"easy": "Easy", "moderate": "Moderate", "hard": "Hard", "unknown": "Unknown"}
 
 
+TEAM = "Team"
+
+
 def _args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
-    p.add_argument("--athlete", default="me")
+    p.add_argument("--athlete")
     p.add_argument("--fixtures", action="store_true")
     p.add_argument("--date")
     return p.parse_known_args(sys.argv[1:])[0]
 
 
 @st.cache_resource
-def _fixture_db(athlete_id: str) -> Database:
+def _fixture_db() -> Database:
     from readiness.app.fixtures import fixture_database
 
-    return fixture_database(athlete_id)
+    return fixture_database("me")
 
 
-def get_data(args: argparse.Namespace) -> DashboardData:
+def _context(args: argparse.Namespace) -> tuple[list[Athlete], Rules, date, Database]:
     settings = Settings()
     rules = load_rules(settings.rules_file)
     if args.fixtures:
-        from readiness.app.fixtures import FIXTURE_AS_OF
+        from readiness.app.fixtures import FIXTURE_AS_OF, fixture_roster
 
-        athlete = Athlete(
-            id=args.athlete,
-            display_name="Fixture athlete",
-            recovery_source="whoop",
-            plan_source="trainingpeaks_ics",
-        )
         as_of = date.fromisoformat(args.date) if args.date else FIXTURE_AS_OF
-        return load(_fixture_db(athlete.id), athlete, rules, as_of)
-    athlete = load_athletes(settings.athletes_file).get(args.athlete)
-    as_of = date.fromisoformat(args.date) if args.date else datetime.now(athlete.tz).date()
-    # Read-only connection: the morning job owns writes.
+        return fixture_roster(), rules, as_of, _fixture_db()
+    athletes = load_athletes(settings.athletes_file).athletes
+    tz = athletes[0].tz if athletes else None
+    as_of = date.fromisoformat(args.date) if args.date else datetime.now(tz).date()
     path = settings.data_dir / "readiness.duckdb"
     if not path.exists():
-        st.error(f"No database at {path}. Run `readiness whoop-sync` and `readiness tp-sync`.")
+        st.error(f"No database at {path}. Run `readiness morning` first.")
         st.stop()
-    with Database(path) as db:
-        return load(db, athlete, rules, as_of)
+    try:
+        # Bring an older database up to the current schema, then read only, so the
+        # dashboard never blocks the morning job for longer than one page load.
+        Database(path).close()
+        return athletes, rules, as_of, Database(path, read_only=True)
+    except duckdb.IOException:
+        st.warning("The morning job is updating the data. Reload in a minute.")
+        st.stop()
 
 
 # --- pieces -------------------------------------------------------------------------------
@@ -75,6 +82,83 @@ def _session_line(s: PlannedSession) -> str:
     kind = " · ".join([INTENSITY_LABEL[s.intensity_est.value], *s.tags])
     dur = f"{s.duration_min:.0f} min" if s.duration_min else "no duration"
     return f"**{s.title}**  \n{kind} · {dur}"
+
+
+def _fmt(v: float | None, fmt: str = "{:.0f}") -> str:
+    return "–" if v is None else fmt.format(v)
+
+
+def load_tiles(ls: LoadSummary) -> None:
+    st.subheader("Training load")
+    if not ls.available:
+        st.write("No training load yet: set an intervals.icu athlete id for this athlete.")
+        return
+    c = st.columns(6)
+    ramp = None if ls.ramp_rate is None else f"{ls.ramp_rate:+.1f} ramp"
+    c[0].metric("Fitness (CTL)", _fmt(ls.fitness), ramp, delta_color="off", delta_arrow="off")
+    c[1].metric("Fatigue (ATL)", _fmt(ls.fatigue))
+    form = None if ls.form is None else f"{ls.form:+.0f}"
+    zone = None if ls.zone is None else f"{ls.form_pct:+.0f}% · {ls.zone}"
+    c[2].metric("Form (TSB)", form or "–", zone, delta_color="off", delta_arrow="off")
+    avg_h = None if ls.hours_weekly_avg is None else f"avg {ls.hours_weekly_avg:.1f} h/wk"
+    c[3].metric(
+        "Hours, last 7 days", f"{ls.hours_7d:.1f}", avg_h, delta_color="off", delta_arrow="off"
+    )
+    avg_l = None if ls.load_weekly_avg is None else f"avg {ls.load_weekly_avg:.0f}/wk"
+    c[4].metric(
+        "Load, last 7 days", f"{ls.load_7d:.0f}", avg_l, delta_color="off", delta_arrow="off"
+    )
+    planned = None if ls.planned_load_7d is None else f"load {ls.planned_load_7d:.0f}"
+    c[5].metric(
+        "Planned, next 7 days",
+        f"{ls.planned_hours_7d or 0:.1f} h",
+        planned,
+        delta_color="off",
+        delta_arrow="off",
+    )
+
+
+def load_chart(ls: LoadSummary) -> alt.LayerChart:
+    df = pd.DataFrame([vars(d) for d in ls.days])
+    df["date"] = pd.to_datetime(df["date"])
+    df["date_end"] = df["date"] + pd.Timedelta(days=1)
+    lines = df.melt(id_vars=["date"], value_vars=["ctl", "atl"], var_name="m", value_name="v")
+    lines["m"] = lines["m"].map({"ctl": "Fitness", "atl": "Fatigue"})
+    x = alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False))
+    bars = (
+        alt.Chart(df)
+        .mark_rect(color=BAND, stroke="white", strokeWidth=1)
+        .encode(
+            x=x,
+            x2="date_end:T",
+            y=alt.Y("load:Q", title="load"),
+            y2=alt.datum(0),
+            tooltip=[
+                alt.Tooltip("date:T", format="%a %-d %b"),
+                alt.Tooltip("load:Q", title="Load", format=".0f"),
+                alt.Tooltip("hours:Q", title="Hours", format=".1f"),
+            ],
+        )
+    )
+    curves = (
+        alt.Chart(lines)
+        .mark_line(strokeWidth=2.5)
+        .encode(
+            x=x,
+            y="v:Q",
+            color=alt.Color(
+                "m:N",
+                scale=alt.Scale(domain=["Fitness", "Fatigue"], range=[SERIES, FATIGUE]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            tooltip=[
+                alt.Tooltip("date:T", format="%a %-d %b"),
+                "m:N",
+                alt.Tooltip("v:Q", title="Value", format=".0f"),
+            ],
+        )
+    )
+    return alt.layer(bars, curves, title="Fitness, fatigue and daily load").properties(height=300)
 
 
 def status_card(data: DashboardData) -> None:
@@ -213,24 +297,111 @@ def upcoming_table(data: DashboardData) -> None:
         }
         for s in data.upcoming
     ]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
+# --- team ---------------------------------------------------------------------------------
+
+STATUS_DOT = {"go": "🟢", "caution": "🟠", "talk to coach": "🔴", "insufficient data": "⚪"}
+
+
+def team_table(rows: list[TeamRow]) -> None:
+    out = []
+    for r in rows:
+        ls = r.load
+        st_ = r.today.status.value
+        out.append(
+            {
+                "Status": f"{STATUS_DOT[st_]} {STATUS_STYLE[st_][1]}",
+                "Athlete": r.athlete.display_name,
+                "Why": " · ".join(r.flags)
+                or (r.today.reasons[0].text if r.today.status.value != "go" else ""),
+                "Today": " + ".join(s.title for s in r.sessions_today) or "–",
+                "Fitness": _fmt(ls.fitness),
+                "Fatigue": _fmt(ls.fatigue),
+                "Form": "–" if ls.form_pct is None else f"{ls.form_pct:+.0f}% {ls.zone}",
+                "Hours 7d": f"{ls.hours_7d:.1f}" if ls.available else "–",
+                "Load 7d": f"{ls.load_7d:.0f}" if ls.available else "–",
+                "Recovery to": "–" if r.latest_data is None else f"{r.latest_data:%-d %b}",
+            }
+        )
+    st.dataframe(
+        pd.DataFrame(out),
+        hide_index=True,
+        width="stretch",
+        column_config={"Why": st.column_config.TextColumn(width="large")},
+    )
+
+
+def team_strip(rows: list[TeamRow]) -> alt.Chart:
+    labels = [v[1] for v in STATUS_STYLE.values()]
+    colours = [v[2] for v in STATUS_STYLE.values()]
+    df = pd.DataFrame(
+        [
+            {"athlete": r.athlete.display_name, "date": d, "status": STATUS_STYLE[s][1]}
+            for r in rows
+            for d, s in r.history
+        ]
+    )
+    df["date"] = pd.to_datetime(df["date"])
+    df["date_end"] = df["date"] + pd.Timedelta(days=1)
+    order = [r.athlete.display_name for r in rows]
+    return (
+        alt.Chart(df)
+        .mark_rect(cornerRadius=2, stroke="white", strokeWidth=2)
+        .encode(
+            x=alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False)),
+            x2="date_end:T",
+            y=alt.Y("athlete:N", title=None, sort=order),
+            color=alt.Color(
+                "status:N",
+                scale=alt.Scale(domain=labels, range=colours),
+                legend=alt.Legend(title=None, orient="bottom", direction="horizontal"),
+            ),
+            tooltip=["athlete:N", alt.Tooltip("date:T", format="%a %-d %b"), "status:N"],
+        )
+        .properties(height=34 * len(rows) + 70)
+        .configure(background="transparent")
+        .configure_axis(labelColor=NEUTRAL, domain=False, ticks=False)
+        .configure_legend(labelColor=NEUTRAL)
+        .configure_view(strokeWidth=0)
+    )
+
+
+def team_page(rows: list[TeamRow], as_of: date) -> None:
+    st.title(f"Team · {as_of:%A %-d %B}")
+    counts = {s: sum(r.today.status.value == s for r in rows) for s in STATUS_DOT}
+    st.markdown(
+        "  ".join(
+            f"{STATUS_DOT[s]} **{n}** {STATUS_STYLE[s][1].lower()}" for s, n in counts.items() if n
+        )
+    )
+    team_table(rows)
+    st.caption(
+        "Athletes to look at first are on top. Form is (fitness − fatigue) as % of "
+        "fitness. Load figures are context; they do not change the status. Pick an "
+        "athlete above for details."
+    )
+    st.markdown(f"**Status, last {TEAM_DAYS} days**")
+    st.altair_chart(team_strip(rows), width="stretch", theme=None)
 
 
 # --- page ---------------------------------------------------------------------------------
 
 
-def main() -> None:
-    st.set_page_config(page_title="Morning readiness", page_icon="🌅", layout="wide")
-    args = _args()
-    data = get_data(args)
-    if args.fixtures:
-        st.info("Showing synthetic fixture data.")
-
+def athlete_page(data: DashboardData) -> None:
     left, right = st.columns([3, 2], gap="large")
     with left:
         status_card(data)
     with right:
         plan_today(data)
+
+    if data.load is not None:
+        st.divider()
+        load_tiles(data.load)
+        if data.load.available:
+            st.altair_chart(load_chart(data.load), width="stretch")
+            st.caption("Lines: fitness (42-day) and fatigue (7-day) load. Bars: daily load.")
 
     st.divider()
     st.header("Last 8 weeks")
@@ -241,7 +412,7 @@ def main() -> None:
         st.markdown("**Daily status**")
         # Streamlit's chart theme collapses rect cells to zero height; draw this one
         # plain, on a transparent background with mid-grey text that reads in both modes.
-        st.altair_chart(status_strip(df), use_container_width=True, theme=None)
+        st.altair_chart(status_strip(df), width="stretch", theme=None)
         st.altair_chart(
             metric_chart(
                 df,
@@ -253,7 +424,7 @@ def main() -> None:
                 "hrv_base_lo_ms",
                 "hrv_base_hi_ms",
             ),
-            use_container_width=True,
+            width="stretch",
         )
         st.caption(
             "Blue line: 7-day mean. Dots: daily value. "
@@ -263,18 +434,48 @@ def main() -> None:
             metric_chart(
                 df, "Resting heart rate", "bpm", "rhr_bpm", "rhr_mean7_bpm", "rhr_base_bpm"
             ),
-            use_container_width=True,
+            width="stretch",
         )
         st.caption("Blue line: 7-day mean. Dots: daily value. Dashed line: baseline.")
-        st.altair_chart(sleep_chart(df), use_container_width=True)
+        st.altair_chart(sleep_chart(df), width="stretch")
         st.caption("Bars: time asleep. Dashed line: sleep need.")
         with st.expander("Table view"):
             table = df.drop(columns=["status", "date_end", "datum_lo", "datum_hi"])
-            st.dataframe(table, hide_index=True, use_container_width=True)
+            st.dataframe(table, hide_index=True, width="stretch")
 
     st.divider()
     st.header("Next 7 days")
     upcoming_table(data)
+
+
+def main() -> None:
+    st.set_page_config(page_title="Morning readiness", page_icon="🌅", layout="wide")
+    args = _args()
+    athletes, rules, as_of, db = _context(args)
+    try:
+        _page(args, athletes, rules, as_of, db)
+    finally:
+        if not args.fixtures:
+            db.close()
+
+
+def _page(
+    args: argparse.Namespace, athletes: list[Athlete], rules: Rules, as_of: date, db: Database
+) -> None:
+    if args.fixtures:
+        st.info("Showing synthetic fixture data.")
+    names = {a.display_name: a for a in athletes}
+    options = [TEAM, *names]
+    wanted = st.query_params.get("athlete") or args.athlete
+    start = next((a.display_name for a in athletes if a.id == wanted), TEAM)
+    choice = st.selectbox("View", options, index=options.index(start), label_visibility="collapsed")
+    if choice == TEAM:
+        st.query_params.pop("athlete", None)
+        team_page(load_team(db, athletes, rules, as_of), as_of)
+    else:
+        athlete = names[choice]
+        st.query_params["athlete"] = athlete.id
+        athlete_page(load(db, athlete, rules, as_of))
 
 
 main()

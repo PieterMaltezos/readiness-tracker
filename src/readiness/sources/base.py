@@ -41,6 +41,7 @@ class PlannedSession(BaseModel):
     title: str
     description: str = ""
     duration_min: float | None = None
+    planned_tss: float | None = None
     intensity_est: Intensity = Intensity.UNKNOWN
     tags: list[str] = []  # extra load independent of intensity, e.g. "heat"
 

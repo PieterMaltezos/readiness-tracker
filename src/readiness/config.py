@@ -72,6 +72,9 @@ class Athlete(BaseModel):
     nutrition_source: NutritionSourceKind = NutritionSourceKind.NONE
     notifier: NotifierKind = NotifierKind.NONE
     sleep_need_hours: float = Field(default=8.0, gt=0, le=14)
+    # The athlete's intervals.icu id (i123456). Not a secret, but it may also come
+    # from READINESS_ATHLETE_<ID>__INTERVALS_ATHLETE_ID.
+    intervals_athlete_id: str | None = Field(default=None, pattern=r"^i\d+$")
 
     @field_validator("timezone")
     @classmethod
@@ -86,6 +89,12 @@ class Athlete(BaseModel):
         """Per-athlete secret from READINESS_ATHLETE_<ID>__<NAME>."""
         value = os.environ.get(f"READINESS_ATHLETE_{self.id.upper()}__{name.upper()}")
         return SecretStr(value) if value else None
+
+    def intervals_id(self) -> str | None:
+        if self.intervals_athlete_id:
+            return self.intervals_athlete_id
+        s = self.secret("intervals_athlete_id")
+        return s.get_secret_value() if s else None
 
 
 class AthletesConfig(BaseModel):

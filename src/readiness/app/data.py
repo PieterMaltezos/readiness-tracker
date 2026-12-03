@@ -6,16 +6,17 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from readiness.config import Athlete, RecoverySourceKind, Rules
+from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
-from readiness.model.rules import Readiness, Status, evaluate
+from readiness.model.load import LoadSummary, load_summary
+from readiness.model.rules import Level, Readiness, Status, evaluate
+from readiness.sources import registry
 from readiness.sources.base import PlannedSession, RecoveryDay
-from readiness.sources.trainingpeaks import TrainingPeaksPlanSource
-from readiness.sources.whoop import WhoopRecoverySource
 from readiness.storage.db import Database
 
 TREND_DAYS = 56  # 8 weeks
 AHEAD_DAYS = 7
+TEAM_DAYS = 28  # status history shown per athlete on the team page
 
 
 @dataclass
@@ -42,6 +43,7 @@ class DashboardData:
     sessions_today: list[PlannedSession]
     upcoming: list[PlannedSession]  # the next AHEAD_DAYS days after today
     trends: list[TrendPoint] = field(default_factory=list)
+    load: LoadSummary | None = None
 
 
 def _round(v: float | None, n: int = 1) -> float | None:
@@ -85,20 +87,21 @@ def trend_points(
     return out
 
 
-def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> DashboardData:
+def _days(db: Database, athlete: Athlete, rules: Rules, as_of: date, n: int) -> list[RecoveryDay]:
     h = rules.history
-    has_recovery = athlete.recovery_source is RecoverySourceKind.WHOOP
-    lookback = timedelta(days=TREND_DAYS + h.baseline_days + h.recent_days)
-    days = (
-        WhoopRecoverySource(db).fetch(athlete.id, as_of - lookback, as_of) if has_recovery else []
+    lookback = timedelta(days=n + h.baseline_days + h.recent_days)
+    return registry.recovery_days(db, athlete, as_of - lookback, as_of)
+
+
+def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> DashboardData:
+    has = registry.has_recovery(athlete)
+    days = _days(db, athlete, rules, as_of, TREND_DAYS)
+    today = evaluate(athlete.id, as_of, days, rules, athlete.sleep_need_hours, has)
+    sessions_today = registry.planned(db, athlete, as_of, as_of)
+    upcoming = registry.planned(
+        db, athlete, as_of + timedelta(days=1), as_of + timedelta(days=AHEAD_DAYS)
     )
-    today = evaluate(athlete.id, as_of, days, rules, athlete.sleep_need_hours, has_recovery)
-    plans = TrainingPeaksPlanSource(db)
-    sessions_today = plans.fetch(athlete.id, as_of, as_of)
-    upcoming = plans.fetch(
-        athlete.id, as_of + timedelta(days=1), as_of + timedelta(days=AHEAD_DAYS)
-    )
-    trends = trend_points(days, as_of, rules, athlete.sleep_need_hours) if has_recovery else []
+    trends = trend_points(days, as_of, rules, athlete.sleep_need_hours) if has else []
     return DashboardData(
         athlete=athlete,
         as_of=as_of,
@@ -106,7 +109,69 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         sessions_today=sessions_today,
         upcoming=upcoming,
         trends=trends,
+        load=load_summary(db, athlete.id, as_of, upcoming, n_days=TREND_DAYS),
     )
+
+
+@dataclass
+class TeamRow:
+    athlete: Athlete
+    today: Readiness
+    sessions_today: list[PlannedSession]
+    history: list[tuple[date, str]]  # (date, status) for the last TEAM_DAYS days
+    latest_data: date | None  # last day with scored recovery
+    load: LoadSummary
+
+    @property
+    def flags(self) -> list[str]:
+        """Short versions of the flagged reasons, for the team table."""
+        m = self.today.metrics
+        short = {
+            "hrv": lambda: f"HRV z {m['hrv']['z']:+.1f}",
+            "resting_hr": lambda: f"RHR {m['resting_hr']['delta_bpm']:+.0f} bpm",
+            "sleep_last": lambda: f"sleep {m['sleep']['last_night_ratio']:.0%} last night",
+            "sleep_3n": lambda: f"sleep {m['sleep']['three_night_ratio']:.0%} over 3 nights",
+        }
+        out = []
+        for r in self.today.reasons:
+            if r.level in (Level.TALK, Level.CAUTION):
+                try:
+                    out.append(short[r.check]())
+                except (KeyError, TypeError):
+                    out.append(r.text)
+        return out
+
+
+STATUS_ORDER = [Status.TALK_TO_COACH, Status.CAUTION, Status.INSUFFICIENT, Status.GO]
+
+
+def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) -> list[TeamRow]:
+    """Every athlete's day at a glance, the ones to look at first on top."""
+    rows = []
+    for a in athletes:
+        has = registry.has_recovery(a)
+        days = _days(db, a, rules, as_of, TEAM_DAYS)
+        today = evaluate(a.id, as_of, days, rules, a.sleep_need_hours, has)
+        history = [
+            (dt, evaluate(a.id, dt, days, rules, a.sleep_need_hours, has).status.value)
+            for dt in (as_of - timedelta(days=i) for i in range(TEAM_DAYS - 1, -1, -1))
+        ]
+        scored = [d.date for d in days if d.scored]
+        upcoming = registry.planned(
+            db, a, as_of + timedelta(days=1), as_of + timedelta(days=AHEAD_DAYS)
+        )
+        rows.append(
+            TeamRow(
+                athlete=a,
+                today=today,
+                sessions_today=registry.planned(db, a, as_of, as_of),
+                history=history,
+                latest_data=max(scored) if scored else None,
+                load=load_summary(db, a.id, as_of, upcoming, n_days=TEAM_DAYS),
+            )
+        )
+    rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))
+    return rows
 
 
 STATUS_STYLE = {

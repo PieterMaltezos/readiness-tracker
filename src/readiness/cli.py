@@ -148,17 +148,15 @@ def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
 
     from readiness.config import load_rules
     from readiness.model.rules import evaluate
-    from readiness.sources.whoop import WhoopRecoverySource
+    from readiness.sources import registry
 
     athlete = load_athletes(settings.athletes_file).get(args.athlete)
     rules = load_rules(settings.rules_file)
     as_of = date.fromisoformat(args.date) if args.date else datetime.now(athlete.tz).date()
     lookback = timedelta(days=rules.history.baseline_days + rules.history.recent_days + 3)
-    has_source = athlete.recovery_source is RecoverySourceKind.WHOOP
+    has_source = registry.has_recovery(athlete)
     with Database(settings.data_dir / "readiness.duckdb") as db:
-        days = (
-            WhoopRecoverySource(db).fetch(athlete.id, as_of - lookback, as_of) if has_source else []
-        )
+        days = registry.recovery_days(db, athlete, as_of - lookback, as_of)
         r = evaluate(athlete.id, as_of, days, rules, athlete.sleep_need_hours, has_source)
         db.upsert("daily_readiness", [{**r.to_row(), "computed_at": datetime.now(UTC)}])
     print(f"{r.date}  {r.status.value.upper()}  (rules {r.rule_version})")
@@ -189,14 +187,94 @@ def cmd_dashboard(settings: Settings, args: argparse.Namespace) -> int:
         "--browser.gatherUsageStats",
         "false",
         "--",
-        "--athlete",
-        args.athlete,
     ]
+    if args.athlete:
+        cmd += ["--athlete", args.athlete]
     if args.fixtures:
         cmd.append("--fixtures")
     if args.date:
         cmd += ["--date", args.date]
     return subprocess.call(cmd)
+
+
+def _slug(name: str, taken: set[str]) -> str:
+    import re
+
+    base = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:28] or "athlete"
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = f"{base}_{n}", n + 1
+    return slug
+
+
+def cmd_athletes(settings: Settings, args: argparse.Namespace) -> int:
+    """List the athletes the intervals.icu key can see; --add puts the missing ones
+    in athletes.yaml (intervals.icu for recovery and plan, no note)."""
+    import yaml
+
+    from readiness.config import AthletesConfig
+    from readiness.sources.intervals import IntervalsApi, IntervalsError
+
+    key = settings.intervals_api_key
+    path = settings.athletes_file
+    cfg = load_athletes(path) if path.exists() else AthletesConfig(athletes=[])
+    own = next((a.intervals_id() for a in cfg.athletes if a.intervals_id()), None)
+    own = args.own_id or own
+    if key is None or own is None:
+        sys.exit("Set READINESS_INTERVALS_API_KEY and your own intervals.icu id (--own-id i123).")
+    known = {a.intervals_id(): a for a in cfg.athletes if a.intervals_id()}
+    new = []
+    with httpx.Client(timeout=30) as http:
+        api = IntervalsApi(key.get_secret_value(), http)
+        try:
+            for icu_id in api.coached_athlete_ids(own):
+                if icu_id in known:
+                    print(
+                        f"  {icu_id}  {known[icu_id].display_name:24s} configured as "
+                        f"'{known[icu_id].id}'"
+                    )
+                    continue
+                p = api.profile(icu_id)
+                name = p.get("name") or icu_id
+                print(f"  {icu_id}  {name:24s} not configured")
+                new.append((icu_id, name, p.get("timezone") or settings.timezone))
+        except IntervalsError as exc:
+            print(f"intervals.icu: {exc}", file=sys.stderr)
+            return 1
+    if not new:
+        print("Every athlete is configured.")
+        return 0
+    if not args.add:
+        print(
+            f"\nRun with --add to add {len(new)} athlete(s) to {path}. Only add athletes "
+            "who agreed to this."
+        )
+        return 0
+    data = yaml.safe_load(path.read_text()) if path.exists() else None
+    data = data or {"athletes": []}
+    taken = {a.id for a in cfg.athletes}
+    for icu_id, name, tz in new:
+        slug = _slug(name, taken)
+        taken.add(slug)
+        data["athletes"].append(
+            {
+                "id": slug,
+                "display_name": name,
+                "timezone": tz,
+                "intervals_athlete_id": icu_id,
+                "recovery_source": "intervals",
+                "plan_source": "intervals",
+                "notifier": "none",
+                "sleep_need_hours": 8.0,
+            }
+        )
+    AthletesConfig.model_validate(data)  # never write an invalid file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+    print(
+        f"Added {len(new)} athlete(s) to {path}. The next `readiness morning` loads their history."
+    )
+    return 0
 
 
 def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
@@ -310,8 +388,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--date", help="evaluate another day, e.g. 2026-11-28")
     p.set_defaults(func=cmd_status)
 
+    p = sub.add_parser("athletes", help="list (and --add) athletes you coach in intervals.icu")
+    p.add_argument("--add", action="store_true", help="add missing athletes to athletes.yaml")
+    p.add_argument("--own-id", help="your intervals.icu id, if no athlete in the file has it")
+    p.set_defaults(func=cmd_athletes)
+
     p = sub.add_parser("dashboard", help="open the dashboard on http://127.0.0.1:8501")
-    p.add_argument("--athlete", default="me")
+    p.add_argument("--athlete", help="open on this athlete (default: team overview)")
     p.add_argument("--fixtures", action="store_true", help="use synthetic data")
     p.add_argument("--date", help="show another day, e.g. 2026-11-28")
     p.add_argument("--port", type=int, default=8501)

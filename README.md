@@ -1,36 +1,46 @@
 # Readiness tracker
 
-Each morning, one view answers three questions:
+A morning dashboard for a coach and their athletes. For every athlete it answers:
 
-1. **How recovered am I?** HRV, resting heart rate and sleep against my own baseline.
-2. **What has my coach planned?** Today's sessions and the week ahead.
-3. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
+1. **How recovered are they?** HRV, resting heart rate and sleep against their own
+   baseline.
+2. **What is planned?** Today's sessions and the week ahead.
+3. **How much have they been training?** Fitness, fatigue, form, hours and load.
+4. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
    `insufficient data`) with the reasons behind it.
+
+The team page shows everyone at once, with the athletes to look at first on top.
 
 Nutrition is left out of version 1: Hexis has no API and already handles fuelling.
 The code keeps a `NutritionSource` interface so it can be added later, for
 example by reading carbohydrate entries from intervals.icu wellness data.
 
-The tool **advises only**. It never changes planned workouts; the coach owns the
-plan. Its only write to an outside service is its own daily note in the
-intervals.icu calendar, which the coach can see.
+The tool **advises only**. It never changes planned workouts. Its only possible
+write to an outside service is an optional daily note in the intervals.icu
+calendar (`notifier: intervals_note`); by default nothing is written.
 
-Version 1 is for one athlete. The code is multi-athlete from day one (every
-record carries `athlete_id`, secrets and tokens are per athlete) so consenting
-athletes can be added later through intervals.icu.
+Athletes come in two ways:
+
+- **Through intervals.icu** (the usual way): athletes who have you as their coach
+  in intervals.icu. Their wearable (WHOOP, Garmin, Oura, ...) syncs HRV, resting
+  HR and sleep into intervals.icu; their planned workouts live there too. Your
+  coach API key reads both. Nothing to set up per athlete.
+- **Directly** (WHOOP API + TrainingPeaks feed), as for the first athlete. This
+  adds WHOOP's personal sleep need; intervals.icu has none, so sleep is compared
+  with `sleep_need_hours` (8 h by default).
 
 ## How it works
 
 ```
- WHOOP v2 API ──┐                          ┌─> status + reasons ──> dashboard (Streamlit)
- (OAuth)        ├─> DuckDB (raw + tables) ─┤
- TrainingPeaks ─┘    one file, local        └─> daily note in intervals.icu
- .ics feed
+ intervals.icu ─┐ wellness, workouts,       ┌─> status + reasons ─┐
+ (coach key)    │ activities                │                     ├─> dashboard
+ WHOOP v2 API ──┼─> DuckDB (raw + tables) ──┼─> training load ────┘   (Streamlit)
+ TrainingPeaks ─┘    one file, local        └─> optional note in intervals.icu
 ```
 
-- **Sources** are read-only. WHOOP comes through its official API (OAuth with a
-  refresh token). TrainingPeaks comes through the Premium calendar feed: there is
-  no personal API, and no private API is used or reverse engineered.
+- **Sources** are read-only. intervals.icu and WHOOP through their official APIs,
+  TrainingPeaks through the Premium calendar feed (it has no personal API). No
+  private API is used or reverse engineered.
 - **Storage** is one DuckDB file. Every raw response is kept (append only);
   parsed records are upserted, so re-running a sync never creates duplicates.
 - **The model** compares the last 7 days with the 60 days before them:
@@ -39,6 +49,12 @@ athletes can be added later through intervals.icu.
   - sleep last night and over 3 nights against WHOOP's baseline sleep need
   Thresholds live in `config/rules.yaml`. Each stored status records the rule
   version that produced it.
+- **Training load** comes from intervals.icu for anyone with an intervals.icu id:
+  fitness (CTL, 42-day load), fatigue (ATL, 7-day load), form (fitness minus
+  fatigue, with intervals.icu's zones on form as % of fitness: transition, fresh,
+  grey zone, optimal, high risk), hours and load of the last 7 days against the 4
+  weeks before, and what is planned for the next 7 days. It is context: it does
+  not change the status.
 - **Planned sessions** get an intensity estimate (easy, moderate, hard, unknown)
   from the coach's title: race markers, the highest training zone (Z4 and up is
   hard), % targets, then English and Dutch keywords. Heat sessions carry a
@@ -57,7 +73,7 @@ athletes can be added later through intervals.icu.
 | 4 | Dashboard | done |
 | 5 | Nutrition | skipped for version 1 (Hexis has no API) |
 | 6 | Morning job, intervals.icu note, local daily schedule | done, verified live; 7-day unattended run pending |
-| 7 | Athletes through intervals.icu | after phase 6 |
+| 7 | Athletes through intervals.icu, training load, team dashboard | done, verified on real data |
 
 ## Setup
 
@@ -115,12 +131,27 @@ The feed covers 5 days back and 14 ahead (races further ahead also appear). Each
 sync logs adds, moves, content changes, removals and restores. Removals are only
 inferred inside the window, and an empty feed never removes anything.
 
-### intervals.icu note
+### intervals.icu and your athletes
 
 In intervals.icu: Settings, Developer Settings. Copy the API key into `.env` as
-`READINESS_INTERVALS_API_KEY` and your athlete id (`i123456`) as
-`READINESS_ATHLETE_ME__INTERVALS_ATHLETE_ID`. In `config/athletes.yaml`, set
-`notifier: intervals_note` (or `none` to skip the note).
+`READINESS_INTERVALS_API_KEY` and your own athlete id (`i123456`) as
+`READINESS_ATHLETE_ME__INTERVALS_ATHLETE_ID` (or `intervals_athlete_id: i123456`
+in `athletes.yaml`). Then:
+
+```bash
+uv run readiness athletes          # who your key can see, and who is configured
+uv run readiness athletes --add    # add the missing ones to config/athletes.yaml
+```
+
+Only add athletes who agreed to this. Added athletes use intervals.icu for
+recovery and plan and get no note; edit `config/athletes.yaml` to change a name,
+`sleep_need_hours` or anything else. The next morning job loads 120 days of their
+history, so their status works from the first day (21 days are needed).
+
+### Optional: a daily note in intervals.icu
+
+Set `notifier: intervals_note` for an athlete to also get the status as a note
+in their intervals.icu calendar.
 
 The note sits on the day itself: the status in the title (`🟢 Readiness: Go`),
 the flagged reasons in the body (all reasons when nothing is flagged). There is
@@ -136,7 +167,8 @@ One command does the whole morning:
 uv run readiness morning
 ```
 
-It syncs WHOOP and TrainingPeaks, then waits for today's recovery to be scored
+For every athlete it syncs their sources (WHOOP, TrainingPeaks, intervals.icu
+wellness, workouts and activities), then waits for today's recovery to arrive
 (checking every 10 minutes for up to 2 hours; `READINESS_MORNING_POLL_MINUTES`,
 `READINESS_MORNING_WAIT_MINUTES`). Then it stores the status and publishes the
 note. If recovery is still not scored, the note says `insufficient data`; a later
@@ -163,17 +195,24 @@ Logs go to `data/logs/morning.log` (rotated). When a run fails, the job shows a
 desktop notification and writes `data/logs/last_failure.txt`. The next successful
 run deletes the file. Only one morning job runs at a time.
 
-### Looking at it yourself
+### The dashboard
 
 ```bash
-uv run readiness status --athlete me
-uv run readiness dashboard --athlete me
+uv run readiness dashboard
 ```
 
-The dashboard listens on http://127.0.0.1:8501 only, never on a public port. To
-reach it from another device, use Tailscale or an SSH tunnel. Add `--date
-2026-11-28` to look at another day, or `--fixtures` to see it with synthetic data.
-`whoop-sync` and `tp-sync` still exist for manual syncs.
+Open http://127.0.0.1:8501. It starts on the team page: one row per athlete with
+status, the reasons, today's plan, fitness, fatigue, form, hours and load, and a
+strip with each athlete's status over the last 28 days. Pick an athlete at the
+top for their page: status and reasons, today's plan, training load (with a
+fitness and fatigue chart), 8 weeks of HRV, resting HR and sleep, and the next 7
+days. `--athlete me` opens on one athlete; `--date 2026-11-28` shows another day;
+`--fixtures` shows synthetic data.
+
+The dashboard only reads; the morning job fetches the data. It listens on this
+computer only, never on a public port. To reach it from another device, use
+Tailscale or an SSH tunnel. `readiness status --athlete <id>` prints one
+athlete's status in the terminal.
 
 ## Configuration
 
@@ -189,7 +228,8 @@ Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example
 
 Changing a threshold in `rules.yaml`: bump `rule_version` too. Useful settings:
 
-- `history.min_days` (21): fewer scored days gives `insufficient data`
+- `history.min_days` (21): fewer scored days gives `insufficient data`. For an
+  intervals.icu athlete a day counts once both HRV and resting HR have arrived.
 - `hrv.caution_z` / `talk_to_coach_z` (-1 / -2)
 - `resting_hr.caution_bpm` / `talk_to_coach_bpm` (+3 / +6)
 - `sleep.need_basis`: `baseline` (default) or `total`. WHOOP's total need adds
@@ -215,9 +255,9 @@ uv run readiness dashboard --fixtures           # dashboard on fixtures
 
 ```
 src/readiness/
-  sources/   whoop.py, trainingpeaks.py, base.py (interfaces)
+  sources/   whoop.py, trainingpeaks.py, intervals.py, registry.py, base.py
   storage/   db.py, schema.sql
-  model/     baselines.py, rules.py
+  model/     baselines.py, rules.py, load.py (fitness, fatigue, hours)
   app/       dashboard.py, data.py, fixtures.py
   notify/    base.py, intervals_note.py, local.py (failure alerts)
   jobs/      morning.py (the daily job), schedule.py (launchd / systemd)

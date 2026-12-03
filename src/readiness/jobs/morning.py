@@ -29,14 +29,10 @@ from readiness.config import (
 from readiness.model.rules import Readiness, Status, evaluate
 from readiness.notify.base import DailyNote
 from readiness.notify.intervals_note import IntervalsNoteNotifier
+from readiness.sources import registry
 from readiness.sources import trainingpeaks as tp
-from readiness.sources.whoop import (
-    TokenStore,
-    WhoopAuth,
-    WhoopClient,
-    WhoopIngest,
-    WhoopRecoverySource,
-)
+from readiness.sources.intervals import IntervalsApi, IntervalsIngest
+from readiness.sources.whoop import TokenStore, WhoopAuth, WhoopClient, WhoopIngest
 from readiness.storage.db import Database
 
 log = logging.getLogger(__name__)
@@ -117,23 +113,30 @@ class MorningJob:
             now=self.now,
         )
 
+    def _intervals(self, athlete: Athlete) -> IntervalsIngest:
+        key = self.settings.intervals_api_key
+        icu_id = athlete.intervals_id()
+        if key is None or icu_id is None:
+            raise JobError("intervals.icu API key or athlete id is not set")
+        api = IntervalsApi(key.get_secret_value(), self.http, sleep=self.sleep)
+        return IntervalsIngest(self.db, api, athlete.id, icu_id, athlete.tz, now=self.now)
+
     def _evaluate(self, athlete: Athlete, today: date) -> Readiness:
         h = self.rules.history
-        has = athlete.recovery_source is RecoverySourceKind.WHOOP
         lookback = timedelta(days=h.baseline_days + h.recent_days + 3)
-        src = WhoopRecoverySource(self.db)
-        days = src.fetch(athlete.id, today - lookback, today) if has else []
+        days = registry.recovery_days(self.db, athlete, today - lookback, today)
+        has = registry.has_recovery(athlete)
         return evaluate(athlete.id, today, days, self.rules, athlete.sleep_need_hours, has)
 
     def _notifier(self, athlete: Athlete) -> IntervalsNoteNotifier | None:
         if athlete.notifier is not NotifierKind.INTERVALS_NOTE:
             return None
         key = self.settings.intervals_api_key
-        icu_id = athlete.secret("intervals_athlete_id")
+        icu_id = athlete.intervals_id()
         if key is None or icu_id is None:
             raise JobError("intervals.icu API key or athlete id is not set")
         return IntervalsNoteNotifier(
-            self.db, key.get_secret_value(), icu_id.get_secret_value(), self.http, sleep=self.sleep
+            self.db, key.get_secret_value(), icu_id, self.http, sleep=self.sleep
         )
 
     # --- run ------------------------------------------------------------------------
@@ -141,14 +144,32 @@ class MorningJob:
     def run_athlete(self, athlete: Athlete) -> AthleteRun:
         run = AthleteRun(athlete.id)
         today = self.now().astimezone(athlete.tz).date()
-        has_whoop = athlete.recovery_source is RecoverySourceKind.WHOOP
-        whoop = None
-        if has_whoop:
+        # resync(): fetch recovery again while waiting for today's to arrive
+        resync: Callable[[], object] | None = None
+        if athlete.recovery_source is RecoverySourceKind.WHOOP:
             try:
                 whoop = self._whoop(athlete)
                 whoop.sync()
+                resync = lambda: whoop.sync(overlap_days=1)  # noqa: E731
             except Exception as exc:  # report and carry on: the plan may still sync
                 run.errors.append(f"WHOOP sync: {exc}")
+        elif athlete.recovery_source is RecoverySourceKind.INTERVALS:
+            try:
+                icu = self._intervals(athlete)
+                icu.sync_wellness()
+                resync = lambda: icu.sync_wellness(overlap_days=1)  # noqa: E731
+            except Exception as exc:
+                run.errors.append(f"intervals.icu wellness sync: {exc}")
+
+        # Training load (fitness, fatigue, hours) for anyone with an intervals.icu id.
+        if athlete.intervals_id() and self.settings.intervals_api_key:
+            try:
+                icu_load = self._intervals(athlete)
+                if athlete.recovery_source is not RecoverySourceKind.INTERVALS:
+                    icu_load.sync_wellness()
+                icu_load.sync_activities()
+            except Exception as exc:
+                run.errors.append(f"intervals.icu load sync: {exc}")
 
         if athlete.plan_source is PlanSourceKind.TRAININGPEAKS_ICS:
             try:
@@ -164,19 +185,24 @@ class MorningJob:
                 )
             except Exception as exc:
                 run.errors.append(f"TrainingPeaks sync: {exc}")
+        elif athlete.plan_source is PlanSourceKind.INTERVALS:
+            try:
+                self._intervals(athlete).sync_plan()
+            except Exception as exc:
+                run.errors.append(f"intervals.icu plan sync: {exc}")
 
-        # Wait for today's recovery to be scored, re-syncing WHOOP each round.
+        # Wait for today's recovery to be scored, re-syncing each round.
         r = self._evaluate(athlete, today)
         poll = self.settings.morning_poll_minutes
         deadline = self.settings.morning_wait_minutes
-        while whoop is not None and _today_pending(r) and run.waited_min + poll <= deadline:
+        while resync is not None and _today_pending(r) and run.waited_min + poll <= deadline:
             log.info("%s: recovery not scored yet, checking again in %d min", athlete.id, poll)
             self.sleep(poll * 60)
             run.waited_min += poll
             try:
-                whoop.sync(overlap_days=1)
+                resync()
             except Exception as exc:
-                run.errors.append(f"WHOOP sync while waiting: {exc}")
+                run.errors.append(f"recovery sync while waiting: {exc}")
                 break
             r = self._evaluate(athlete, today)
 

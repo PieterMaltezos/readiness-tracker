@@ -1,28 +1,44 @@
-"""In-process fake of the intervals.icu events API (only what the note needs)."""
+"""In-process fake of the parts of the intervals.icu API this tool uses."""
 
 from __future__ import annotations
 
 import base64
 import json
+import re
 
 import httpx
 
-PREFIX = "/api/v1/athlete/i999"
+OWN_ID = "i999"
+_PATH = re.compile(r"^/api/v1/athlete/(i\d+)(?:/([a-z-]+)(?:/(\d+))?)?$")
 
 
 class FakeIntervals:
     def __init__(self, key: str = "icu-test-key") -> None:
         self.key = key
-        self.events: dict[int, dict] = {}
+        self.calendars: dict[str, dict[int, dict]] = {OWN_ID: {}}
+        self.events = self.calendars[OWN_ID]  # the key owner's own calendar
+        self.wellness: dict[str, list[dict]] = {}
+        self.activities: dict[str, list[dict]] = {}
+        self.profiles: dict[str, dict] = {OWN_ID: {"id": OWN_ID, "name": "Coach"}}
         self.next_id = 1000
         self.calls: list[tuple[str, str]] = []
         self.fail_next: list[int] = []
 
-    def add(self, **ev) -> int:
+    def add(self, athlete: str = OWN_ID, **ev) -> int:
         eid = self.next_id
         self.next_id += 1
-        self.events[eid] = {"id": eid, **ev}
+        self.calendars.setdefault(athlete, {})[eid] = {"id": eid, **ev}
         return eid
+
+    def add_athlete(self, aid: str, name: str, tz: str = "Europe/Brussels") -> None:
+        self.profiles[aid] = {"id": aid, "name": name, "timezone": tz}
+        self.calendars.setdefault(aid, {})
+
+    @staticmethod
+    def _in_range(day: str, params) -> bool:
+        lo = params.get("oldest", "0000")[:10]
+        hi = params.get("newest", "9999")[:10]
+        return lo <= day[:10] <= hi
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.calls.append((request.method, request.url.path))
@@ -31,30 +47,49 @@ class FakeIntervals:
         auth = request.headers.get("authorization", "")
         if auth != "Basic " + base64.b64encode(f"API_KEY:{self.key}".encode()).decode():
             return httpx.Response(401)
-        path = request.url.path
-        if not path.startswith(PREFIX + "/events"):
+        m = _PATH.match(request.url.path)
+        if not m:
             return httpx.Response(404)
-        rest = path.removeprefix(PREFIX + "/events").strip("/")
-        if request.method == "GET" and not rest:
-            lo, hi = request.url.params["oldest"], request.url.params["newest"]
-            cats = request.url.params.get("category", "").split(",")
+        aid, what, eid = m[1], m[2], m[3]
+        if aid not in self.profiles:
+            return httpx.Response(403)
+        params = request.url.params
+        get = request.method == "GET"
+        if what is None and get:
+            return httpx.Response(200, json=self.profiles[aid])
+        if what == "athlete-summary" and get:
+            return httpx.Response(200, json=[{"athlete_id": a} for a in self.profiles])
+        if what == "wellness" and get:
+            rows = [w for w in self.wellness.get(aid, []) if self._in_range(w["id"], params)]
+            return httpx.Response(200, json=rows)
+        if what == "activities" and get:
+            rows = [
+                a
+                for a in self.activities.get(aid, [])
+                if self._in_range(a["start_date_local"], params)
+            ]
+            return httpx.Response(200, json=rows)
+        if what != "events":
+            return httpx.Response(404)
+        cal = self.calendars.setdefault(aid, {})
+        if eid is None and get:
+            cats = params.get("category", "").split(",")
             out = [
                 e
-                for e in self.events.values()
-                if lo <= e["start_date_local"][:10] <= hi
+                for e in cal.values()
+                if self._in_range(e["start_date_local"], params)
                 and (cats == [""] or e.get("category") in cats)
             ]
             return httpx.Response(200, json=out)
-        if request.method == "POST" and not rest:
-            body = json.loads(request.content)
-            eid = self.add(**body)
-            return httpx.Response(200, json=self.events[eid])
-        eid = int(rest)
-        if eid not in self.events:
+        if eid is None and request.method == "POST":
+            new = self.add(aid, **json.loads(request.content))
+            return httpx.Response(200, json=cal[new])
+        eid = int(eid)
+        if eid not in cal:
             return httpx.Response(404)
-        if request.method == "GET":
-            return httpx.Response(200, json=self.events[eid])
+        if get:
+            return httpx.Response(200, json=cal[eid])
         if request.method == "PUT":
-            self.events[eid].update(json.loads(request.content))
-            return httpx.Response(200, json=self.events[eid])
+            cal[eid].update(json.loads(request.content))
+            return httpx.Response(200, json=cal[eid])
         return httpx.Response(405)

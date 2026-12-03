@@ -1,0 +1,17 @@
+[
+ {
+  "id": "i900001",
+  "name": "Rider A",
+  "timezone": "Europe/Brussels"
+ },
+ {
+  "id": "i900002",
+  "name": "Rider B",
+  "timezone": "Europe/Brussels"
+ },
+ {
+  "id": "i900003",
+  "name": "Rider C",
+  "timezone": "Europe/Brussels"
+ }
+]

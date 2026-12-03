@@ -7,12 +7,51 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from readiness.config import Athlete
+from readiness.sources import intervals as icu
 from readiness.sources import trainingpeaks as tp
 from readiness.sources import whoop
 from readiness.storage.db import Database
 
 FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures"
 FIXTURE_AS_OF = date(2026, 11, 29)  # a day inside the synthetic low-HRV block
+
+
+def fixture_roster() -> list[Athlete]:
+    """You (WHOOP + TrainingPeaks) plus the synthetic intervals.icu riders."""
+    roster = [
+        Athlete(
+            id="me",
+            display_name="Me",
+            recovery_source="whoop",
+            plan_source="trainingpeaks_ics",
+        )
+    ]
+    for p in json.loads((FIXTURES / "intervals" / "profiles.json").read_text()):
+        roster.append(
+            Athlete(
+                id=p["name"].lower().replace(" ", "_"),
+                display_name=p["name"],
+                recovery_source="intervals",
+                plan_source="intervals",
+                intervals_athlete_id=p["id"],
+            )
+        )
+    return roster
+
+
+def _load_intervals(db: Database, athlete: Athlete) -> None:
+    d = FIXTURES / "intervals"
+    aid, icu_id = athlete.id, athlete.intervals_athlete_id
+    wellness = json.loads((d / f"wellness_{icu_id}.json").read_text())
+    db.upsert("intervals_wellness", [icu.parse_wellness(aid, w) for w in wellness])
+    acts = json.loads((d / f"activities_{icu_id}.json").read_text())
+    db.upsert("intervals_activity", [icu.parse_activity(aid, a) for a in acts])
+    evs = json.loads((d / f"events_{icu_id}.json").read_text())
+    events = [icu.parse_event(e) for e in evs if not e.get("for_week")]
+    now = datetime(2026, 11, 29, 6, tzinfo=UTC)
+    span = (date(2026, 11, 24), date(2026, 12, 13))
+    tp.store_events(db, aid, icu.SOURCE, events, span, now, FIXTURE_AS_OF, trust_empty=True)
 
 
 def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Database:
@@ -32,4 +71,7 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
         ("feed_2026-12-01.ics", datetime(2026, 11, 29, 6, tzinfo=UTC)),
     ):
         tp.store_feed(db, athlete_id, (FIXTURES / "trainingpeaks" / name).read_bytes(), tz, now=now)
+    for athlete in fixture_roster():
+        if athlete.intervals_athlete_id:
+            _load_intervals(db, athlete)
     return db

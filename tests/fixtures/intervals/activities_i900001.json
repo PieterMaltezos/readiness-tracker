@@ -1,0 +1,554 @@
+[
+ {
+  "id": "a70000",
+  "start_date_local": "2026-09-01T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 39,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70001",
+  "start_date_local": "2026-09-02T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 61,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70002",
+  "start_date_local": "2026-09-03T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 99,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70003",
+  "start_date_local": "2026-09-04T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 80,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70004",
+  "start_date_local": "2026-09-05T09:00:00",
+  "type": "Ride",
+  "moving_time": 14400,
+  "icu_training_load": 187,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70005",
+  "start_date_local": "2026-09-06T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 127,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70006",
+  "start_date_local": "2026-09-08T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 29,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70007",
+  "start_date_local": "2026-09-09T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 77,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70008",
+  "start_date_local": "2026-09-10T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 71,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70009",
+  "start_date_local": "2026-09-11T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 75,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70010",
+  "start_date_local": "2026-09-12T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 127,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70011",
+  "start_date_local": "2026-09-13T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 138,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70012",
+  "start_date_local": "2026-09-15T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 62,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70013",
+  "start_date_local": "2026-09-16T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 65,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70014",
+  "start_date_local": "2026-09-18T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 84,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70015",
+  "start_date_local": "2026-09-19T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 76,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70016",
+  "start_date_local": "2026-09-20T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 35,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70017",
+  "start_date_local": "2026-09-22T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 84,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70018",
+  "start_date_local": "2026-09-23T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 77,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70019",
+  "start_date_local": "2026-09-24T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 85,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70020",
+  "start_date_local": "2026-09-25T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 39,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70021",
+  "start_date_local": "2026-09-26T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 51,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70022",
+  "start_date_local": "2026-09-27T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 60,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70023",
+  "start_date_local": "2026-09-29T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 101,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70024",
+  "start_date_local": "2026-10-01T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 80,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70025",
+  "start_date_local": "2026-10-02T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 52,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70026",
+  "start_date_local": "2026-10-04T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 96,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70027",
+  "start_date_local": "2026-10-06T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 123,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70028",
+  "start_date_local": "2026-10-08T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 128,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70029",
+  "start_date_local": "2026-10-09T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 55,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70030",
+  "start_date_local": "2026-10-11T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 97,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70031",
+  "start_date_local": "2026-10-13T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 115,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70032",
+  "start_date_local": "2026-10-14T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 41,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70033",
+  "start_date_local": "2026-10-15T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 141,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70034",
+  "start_date_local": "2026-10-16T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 39,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70035",
+  "start_date_local": "2026-10-17T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 41,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70036",
+  "start_date_local": "2026-10-18T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 60,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70037",
+  "start_date_local": "2026-10-20T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 77,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70038",
+  "start_date_local": "2026-10-21T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 69,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70039",
+  "start_date_local": "2026-10-23T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 119,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70040",
+  "start_date_local": "2026-10-24T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 50,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70041",
+  "start_date_local": "2026-10-25T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 59,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70042",
+  "start_date_local": "2026-10-27T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 125,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70043",
+  "start_date_local": "2026-10-28T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 134,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70044",
+  "start_date_local": "2026-10-30T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 72,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70045",
+  "start_date_local": "2026-10-31T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 81,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70046",
+  "start_date_local": "2026-11-01T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 82,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70047",
+  "start_date_local": "2026-11-03T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 38,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70048",
+  "start_date_local": "2026-11-04T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 60,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70049",
+  "start_date_local": "2026-11-05T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 92,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70050",
+  "start_date_local": "2026-11-06T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 32,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70051",
+  "start_date_local": "2026-11-07T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 35,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70052",
+  "start_date_local": "2026-11-08T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 106,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70053",
+  "start_date_local": "2026-11-10T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 49,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70054",
+  "start_date_local": "2026-11-12T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 122,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70055",
+  "start_date_local": "2026-11-13T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 57,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70056",
+  "start_date_local": "2026-11-14T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 85,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70057",
+  "start_date_local": "2026-11-15T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 123,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70058",
+  "start_date_local": "2026-11-17T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 29,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70059",
+  "start_date_local": "2026-11-18T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 88,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70060",
+  "start_date_local": "2026-11-19T09:00:00",
+  "type": "Ride",
+  "moving_time": 3600,
+  "icu_training_load": 42,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70061",
+  "start_date_local": "2026-11-20T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 83,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70062",
+  "start_date_local": "2026-11-21T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 28,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70063",
+  "start_date_local": "2026-11-22T09:00:00",
+  "type": "Ride",
+  "moving_time": 5400,
+  "icu_training_load": 64,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70064",
+  "start_date_local": "2026-11-24T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 105,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70065",
+  "start_date_local": "2026-11-25T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 28,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70066",
+  "start_date_local": "2026-11-26T09:00:00",
+  "type": "Run",
+  "moving_time": 2700,
+  "icu_training_load": 32,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70067",
+  "start_date_local": "2026-11-27T09:00:00",
+  "type": "Ride",
+  "moving_time": 7200,
+  "icu_training_load": 77,
+  "paired_event_id": null
+ },
+ {
+  "id": "a70068",
+  "start_date_local": "2026-11-29T09:00:00",
+  "type": "Ride",
+  "moving_time": 9000,
+  "icu_training_load": 140,
+  "paired_event_id": null
+ }
+]

@@ -24,11 +24,13 @@ from datetime import UTC, date, datetime
 import httpx
 
 from readiness.notify.base import DailyNote
+from readiness.sources.intervals import IntervalsApi, IntervalsError
+
+__all__ = ["IntervalsError", "IntervalsNoteNotifier", "external_id", "render"]
 from readiness.storage.db import Database
 
 log = logging.getLogger(__name__)
 
-API = "https://intervals.icu/api/v1"
 NAME = "intervals_note"
 
 TITLE_ICON = {"go": "🟢", "caution": "🟠", "talk to coach": "🔴", "insufficient data": "⚪"}
@@ -38,10 +40,6 @@ TITLE_LABEL = {
     "talk to coach": "Talk to coach",
     "insufficient data": "Insufficient data",
 }
-
-
-class IntervalsError(RuntimeError):
-    pass
 
 
 def external_id(athlete_id: str, day: date) -> str:
@@ -72,36 +70,12 @@ class IntervalsNoteNotifier:
     ) -> None:
         self.db = db
         self.intervals_id = intervals_athlete_id
-        self.http = http
-        self.auth = httpx.BasicAuth("API_KEY", api_key)
-        self.attempts = attempts
-        self.sleep = sleep
-
-    # --- HTTP ---------------------------------------------------------------------
+        self.api = IntervalsApi(api_key, http, attempts, sleep)
 
     def _call(self, method: str, path: str, **kw) -> httpx.Response:
-        url = f"{API}/athlete/{self.intervals_id}{path}"
-        last = ""
-        for i in range(1, self.attempts + 1):
-            try:
-                r = self.http.request(method, url, auth=self.auth, timeout=30, **kw)
-            except httpx.TransportError as exc:
-                last = type(exc).__name__
-            else:
-                if r.status_code == 429 or r.status_code >= 500:
-                    last = f"HTTP {r.status_code}"
-                else:
-                    return r
-            if i < self.attempts:
-                self.sleep(2.0 * i)
-        raise IntervalsError(f"{method} {path} failed ({last})")
+        return self.api.request(method, f"/athlete/{self.intervals_id}{path}", **kw)
 
-    def _ok(self, r: httpx.Response, what: str) -> dict | list:
-        if r.status_code in (401, 403):
-            raise IntervalsError(f"{what}: intervals.icu refused the API key ({r.status_code})")
-        if r.status_code >= 400:
-            raise IntervalsError(f"{what}: HTTP {r.status_code}")
-        return r.json()
+    _ok = staticmethod(IntervalsApi.ok)
 
     # --- lookup ---------------------------------------------------------------------
 

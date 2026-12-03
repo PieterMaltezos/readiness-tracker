@@ -367,11 +367,124 @@ def make_nutrition(rng: random.Random) -> None:
         w.writerows(rows)
 
 
+# --- intervals.icu (coached athletes) ------------------------------------------------
+
+ICU_ATHLETES = [
+    # id, name, first day of data, profile
+    ("i900001", "Rider A", START, "steady"),
+    ("i900002", "Rider B", START, "overreached"),
+    ("i900003", "Rider C", date(2026, 11, 15), "new"),
+]
+ICU_PENDING_DAY = END  # Rider A's watch has not synced HRV yet on the last morning
+ICU_OVERREACH = {date(2026, 11, 25) + timedelta(days=i) for i in range(5)}
+ICU_PLAN = [  # (day offset from 2026-11-24, name, description, minutes, load, IF, category)
+    (0, "Endurance", "- 2h Z2", 120, 85, 68, "WORKOUT"),
+    (1, "VO2 max 5x4'", "- 15m Z2\n- 5x 4m 115% 4m 55%\n- 10m Z1", 75, 90, 88, "WORKOUT"),
+    (2, "Recovery spin", "- 45m Z1", 45, 25, 55, "WORKOUT"),
+    (3, "Sweet spot 3x15'", "- 3x 15m 90% 5m 60%", 90, 95, 85, "WORKOUT"),
+    (4, "Run", "", 40, 35, None, "WORKOUT"),
+    (5, "Long ride", "- 4h Z2", 240, 180, 70, "WORKOUT"),
+    (6, "Rest", "", None, None, None, "WORKOUT"),
+    (7, "Threshold 2x20'", "- 2x 20m 98% 10m 55%", 100, 110, 89, "WORKOUT"),
+    (8, "Heat session", "- 60m Z2 indoors, no fan", 60, 45, 65, "WORKOUT"),
+    (9, "Endurance", "- 2h30m Z2", 150, 100, 68, "WORKOUT"),
+    (10, "Strength", "", 45, 20, None, "WORKOUT"),
+    (11, "Openers", "- 45m Z2\n- 3x 1m 120%", 60, 50, 75, "WORKOUT"),
+    (12, "Club race", "", 150, 200, None, "RACE_B"),
+    (14, "Week focus: base", "", None, None, None, "WORKOUT"),  # for_week, ignored
+    (16, "Endurance", "- 3h Z2", 180, 130, 68, "WORKOUT"),
+]
+
+
+def make_intervals(rng: random.Random) -> None:
+    out = ROOT / "intervals"
+    profiles = []
+    eid = 70000
+    for aid, name, first, kind in ICU_ATHLETES:
+        profiles.append({"id": aid, "name": name, "timezone": "Europe/Brussels"})
+        hrv0, rhr0 = rng.uniform(55, 90), rng.uniform(44, 54)
+        ctl = atl = 35.0 if kind != "new" else 20.0
+        wellness, acts = [], []
+        d = first - timedelta(days=1)
+        while d < END:
+            d += timedelta(days=1)
+            # yesterday's training drives today's fitness and fatigue
+            rest = d.weekday() == 0 or rng.random() < 0.1
+            minutes = (
+                0 if rest else rng.choice([45, 60, 90, 120, 150, 240 if d.weekday() == 5 else 90])
+            )
+            load = round(minutes * rng.uniform(0.6, 0.95))
+            if kind == "overreached" and d >= date(2026, 11, 14):
+                minutes, load = minutes + 60, round((minutes + 60) * 1.0)
+            if minutes and d < END:
+                acts.append(
+                    {
+                        "id": f"a{eid}",
+                        "start_date_local": f"{d}T09:00:00",
+                        "type": "Ride" if minutes > 45 else "Run",
+                        "moving_time": minutes * 60,
+                        "icu_training_load": load,
+                        "paired_event_id": None,
+                    }
+                )
+                eid += 1
+            ctl += (load - ctl) / 42
+            atl += (load - atl) / 7
+            hrv = hrv0 * math.exp(rng.gauss(0, 0.07))
+            rhr = rhr0 + rng.gauss(0, 1.2)
+            sleep = rng.gauss(7.6, 0.45) * 3600
+            if kind == "overreached" and d in ICU_OVERREACH:
+                hrv *= 0.68
+                rhr += 6
+                sleep -= 1.6 * 3600
+            rec = {
+                "id": d.isoformat(),
+                "ctl": round(ctl, 2),
+                "atl": round(atl, 2),
+                "rampRate": round(rng.uniform(-1, 5), 2),
+                "hrv": round(hrv, 2),
+                "restingHR": round(rhr),
+                "sleepSecs": round(sleep),
+                "sleepScore": round(rng.uniform(65, 95)),
+                "readiness": round(rng.uniform(40, 95)),
+                "updated": f"{d}T07:{rng.randint(0, 59):02d}:00Z",
+            }
+            if kind == "steady" and d == ICU_PENDING_DAY:
+                for k in ("hrv", "restingHR", "sleepSecs", "sleepScore", "readiness"):
+                    del rec[k]
+            if kind == "steady" and d == MISSING_DAY:
+                continue
+            wellness.append(rec)
+        events = []
+        for off, title, desc, mins, load, pct, cat in ICU_PLAN:
+            day = date(2026, 11, 24) + timedelta(days=off)
+            ev = {
+                "id": eid,
+                "start_date_local": f"{day}T00:00:00",
+                "category": cat,
+                "type": "Run"
+                if title == "Run"
+                else ("WeightTraining" if title == "Strength" else "Ride"),
+                "name": title,
+                "description": desc,
+                "moving_time": None if mins is None else mins * 60,
+                "icu_training_load": load,
+                "icu_intensity": pct,
+            }
+            if title.startswith("Week focus"):
+                ev["for_week"] = True
+            events.append(ev)
+            eid += 1
+        for kind_name, data in (("wellness", wellness), ("activities", acts), ("events", events)):
+            (out / f"{kind_name}_{aid}.json").write_text(json.dumps(data, indent=1) + "\n")
+    (out / "profiles.json").write_text(json.dumps(profiles, indent=1) + "\n")
+
+
 def main(out: Path | None = None) -> None:
     global ROOT
     if out is not None:
         ROOT = out
-    for sub in ("whoop", "trainingpeaks", "nutrition"):
+    for sub in ("whoop", "trainingpeaks", "nutrition", "intervals"):
         d = ROOT / sub
         d.mkdir(parents=True, exist_ok=True)
         for f in d.iterdir():
@@ -380,6 +493,7 @@ def main(out: Path | None = None) -> None:
     make_workouts(random.Random(SEED + 3))
     make_trainingpeaks(random.Random(SEED + 1))
     make_nutrition(random.Random(SEED + 2))
+    make_intervals(random.Random(SEED + 4))
     print(f"fixtures written to {ROOT}")
 
 

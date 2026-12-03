@@ -125,6 +125,7 @@ CREATE TABLE IF NOT EXISTS planned_session (
 
 -- Columns added after the first release: keep existing databases in step.
 ALTER TABLE planned_session ADD COLUMN IF NOT EXISTS tags VARCHAR[];
+ALTER TABLE planned_session ADD COLUMN IF NOT EXISTS source VARCHAR;  -- NULL: trainingpeaks
 
 -- Append-style log of every add, move, change, removal and restore.
 CREATE TABLE IF NOT EXISTS planned_session_history (
@@ -162,6 +163,35 @@ CREATE TABLE IF NOT EXISTS intervals_note (
     status       VARCHAR NOT NULL,
     published_at TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (athlete_id, date)
+);
+
+-- intervals.icu wellness, one row per athlete and local date. The athlete's own
+-- wearable (WHOOP, Garmin, Oura, ...) syncs these values into intervals.icu.
+CREATE TABLE IF NOT EXISTS intervals_wellness (
+    athlete_id     VARCHAR NOT NULL,
+    date           DATE    NOT NULL,
+    hrv_rmssd_ms   DOUBLE,
+    resting_hr_bpm DOUBLE,
+    sleep_min      DOUBLE,
+    sleep_score    DOUBLE,
+    readiness      DOUBLE,
+    ctl            DOUBLE,                   -- fitness (42-day load average)
+    atl            DOUBLE,                   -- fatigue (7-day load average)
+    ramp_rate      DOUBLE,
+    updated_at     TIMESTAMPTZ,
+    PRIMARY KEY (athlete_id, date)
+);
+
+-- Completed activities from intervals.icu: only what load and hours need.
+CREATE TABLE IF NOT EXISTS intervals_activity (
+    athlete_id      VARCHAR NOT NULL,
+    activity_id     VARCHAR NOT NULL,
+    date            DATE    NOT NULL,        -- local start date
+    sport           VARCHAR,
+    moving_min      DOUBLE,
+    training_load   DOUBLE,
+    paired_event_id BIGINT,                  -- the planned workout it completed
+    PRIMARY KEY (athlete_id, activity_id)
 );
 
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that

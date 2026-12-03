@@ -1,0 +1,168 @@
+[
+ {
+  "id": 70159,
+  "start_date_local": "2026-11-24T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Endurance",
+  "description": "- 2h Z2",
+  "moving_time": 7200,
+  "icu_training_load": 85,
+  "icu_intensity": 68
+ },
+ {
+  "id": 70160,
+  "start_date_local": "2026-11-25T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "VO2 max 5x4'",
+  "description": "- 15m Z2\n- 5x 4m 115% 4m 55%\n- 10m Z1",
+  "moving_time": 4500,
+  "icu_training_load": 90,
+  "icu_intensity": 88
+ },
+ {
+  "id": 70161,
+  "start_date_local": "2026-11-26T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Recovery spin",
+  "description": "- 45m Z1",
+  "moving_time": 2700,
+  "icu_training_load": 25,
+  "icu_intensity": 55
+ },
+ {
+  "id": 70162,
+  "start_date_local": "2026-11-27T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Sweet spot 3x15'",
+  "description": "- 3x 15m 90% 5m 60%",
+  "moving_time": 5400,
+  "icu_training_load": 95,
+  "icu_intensity": 85
+ },
+ {
+  "id": 70163,
+  "start_date_local": "2026-11-28T00:00:00",
+  "category": "WORKOUT",
+  "type": "Run",
+  "name": "Run",
+  "description": "",
+  "moving_time": 2400,
+  "icu_training_load": 35,
+  "icu_intensity": null
+ },
+ {
+  "id": 70164,
+  "start_date_local": "2026-11-29T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Long ride",
+  "description": "- 4h Z2",
+  "moving_time": 14400,
+  "icu_training_load": 180,
+  "icu_intensity": 70
+ },
+ {
+  "id": 70165,
+  "start_date_local": "2026-11-30T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Rest",
+  "description": "",
+  "moving_time": null,
+  "icu_training_load": null,
+  "icu_intensity": null
+ },
+ {
+  "id": 70166,
+  "start_date_local": "2026-12-01T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Threshold 2x20'",
+  "description": "- 2x 20m 98% 10m 55%",
+  "moving_time": 6000,
+  "icu_training_load": 110,
+  "icu_intensity": 89
+ },
+ {
+  "id": 70167,
+  "start_date_local": "2026-12-02T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Heat session",
+  "description": "- 60m Z2 indoors, no fan",
+  "moving_time": 3600,
+  "icu_training_load": 45,
+  "icu_intensity": 65
+ },
+ {
+  "id": 70168,
+  "start_date_local": "2026-12-03T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Endurance",
+  "description": "- 2h30m Z2",
+  "moving_time": 9000,
+  "icu_training_load": 100,
+  "icu_intensity": 68
+ },
+ {
+  "id": 70169,
+  "start_date_local": "2026-12-04T00:00:00",
+  "category": "WORKOUT",
+  "type": "WeightTraining",
+  "name": "Strength",
+  "description": "",
+  "moving_time": 2700,
+  "icu_training_load": 20,
+  "icu_intensity": null
+ },
+ {
+  "id": 70170,
+  "start_date_local": "2026-12-05T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Openers",
+  "description": "- 45m Z2\n- 3x 1m 120%",
+  "moving_time": 3600,
+  "icu_training_load": 50,
+  "icu_intensity": 75
+ },
+ {
+  "id": 70171,
+  "start_date_local": "2026-12-06T00:00:00",
+  "category": "RACE_B",
+  "type": "Ride",
+  "name": "Club race",
+  "description": "",
+  "moving_time": 9000,
+  "icu_training_load": 200,
+  "icu_intensity": null
+ },
+ {
+  "id": 70172,
+  "start_date_local": "2026-12-08T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Week focus: base",
+  "description": "",
+  "moving_time": null,
+  "icu_training_load": null,
+  "icu_intensity": null,
+  "for_week": true
+ },
+ {
+  "id": 70173,
+  "start_date_local": "2026-12-10T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Endurance",
+  "description": "- 3h Z2",
+  "moving_time": 10800,
+  "icu_training_load": 130,
+  "icu_intensity": 68
+ }
+]
