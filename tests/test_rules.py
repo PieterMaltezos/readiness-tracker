@@ -264,3 +264,46 @@ def test_status_row_is_stored_and_replaced(fixture_db, rules):
 def test_rules_file_has_documented_defaults(repo):
     data = yaml.safe_load((repo / "config" / "rules.yaml").read_text())
     assert data["history"]["min_days"] == 21
+
+
+def test_sleep_need_basis_from_rules(rules):
+    # Total need inflated by debt and strain; baseline need is what the athlete needs.
+    days = [
+        d.model_copy(update={"sleep_need_min": 570.0, "sleep_need_baseline_min": 460.0})
+        for d in series(asleep=lambda i: 470.0)
+    ]
+    assert rules.sleep.need_basis.value == "baseline"
+    r = run(days, rules)
+    assert r.status is Status.GO
+    assert any("of 7h40 needed" in t for t in r.reason_texts())
+
+    data = rules.model_dump()
+    data["sleep"]["need_basis"] = "total"
+    r = run(days, Rules.model_validate(data))
+    assert r.status is Status.CAUTION  # 470/570 = 82% < 85%
+    assert any("of 9h30 needed" in t for t in r.reason_texts())
+
+
+def test_baseline_need_is_ingested(fixture_db):
+    (row,) = fixture_db.query(
+        "SELECT need_min, need_baseline_min FROM whoop_daily WHERE wake_date = '2026-11-20'"
+    )
+    assert row["need_baseline_min"] == 450  # fixture baseline_milli
+    (day,) = WhoopRecoverySource(fixture_db).fetch("me", date(2026, 11, 20), date(2026, 11, 20))
+    assert day.sleep_need_baseline_min == 450
+
+
+def test_existing_database_gains_baseline_column(tmp_path):
+    import duckdb
+
+    path = tmp_path / "old.duckdb"
+    con = duckdb.connect(str(path))
+    con.execute(
+        "CREATE TABLE whoop_sleep (athlete_id VARCHAR, sleep_id VARCHAR, cycle_id BIGINT, "
+        "start_at TIMESTAMPTZ, end_at TIMESTAMPTZ, timezone_offset VARCHAR, "
+        "wake_date DATE, nap BOOLEAN, score_state VARCHAR, asleep_min DOUBLE, "
+        "need_min DOUBLE, PRIMARY KEY (athlete_id, sleep_id))"
+    )
+    con.close()
+    with Database(path) as db:
+        assert db.query("SELECT need_baseline_min FROM whoop_daily") == []

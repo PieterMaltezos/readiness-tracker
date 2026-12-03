@@ -1,6 +1,6 @@
 # Readiness rules. Advisory only. Bump rule_version whenever a threshold changes:
 # it is stored with every daily_readiness row.
-rule_version: "0.1.0"
+rule_version: "0.2.0"
 
 history:
   min_days: 21            # below this: insufficient data
@@ -17,6 +17,9 @@ resting_hr:               # bpm above baseline mean (recent 7-day mean)
   talk_to_coach_bpm: 6
 
 sleep:
+  # baseline: WHOOP's baseline need. total: baseline plus sleep debt, recent strain
+  # and naps. Total double-counts with the 3-night check and flagged most days.
+  need_basis: baseline
   last_night_min_ratio: 0.85   # last night asleep / need
   three_night_min_ratio: 0.90  # 3-night total asleep / 3-night need
   talk_to_coach_three_night_ratio: 0.75

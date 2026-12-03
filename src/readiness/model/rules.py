@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 
-from readiness.config import Rules
+from readiness.config import Rules, SleepNeedBasis
 from readiness.model.baselines import compare, history_days, sleep_summary
 from readiness.sources.base import RecoveryDay
 
@@ -155,7 +155,12 @@ def evaluate(
         reasons.append(Reason("resting_hr", Level.OK, f"{rhr_text}: {d:+.1f} bpm, normal"))
 
     # --- sleep --------------------------------------------------------------------------
-    sl = sleep_summary(days, as_of, sleep_need_hours * 60)
+    sl = sleep_summary(
+        days,
+        as_of,
+        sleep_need_hours * 60,
+        use_baseline_need=rules.sleep.need_basis is SleepNeedBasis.BASELINE,
+    )
     metrics["sleep"] = {
         "last_night_ratio": None if sl.last_night_ratio is None else round(sl.last_night_ratio, 2),
         "three_night_ratio": None

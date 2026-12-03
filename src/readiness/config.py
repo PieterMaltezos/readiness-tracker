@@ -112,7 +112,13 @@ class RestingHrRules(BaseModel):
     talk_to_coach_bpm: float
 
 
+class SleepNeedBasis(StrEnum):
+    BASELINE = "baseline"
+    TOTAL = "total"
+
+
 class SleepRules(BaseModel):
+    need_basis: SleepNeedBasis = SleepNeedBasis.BASELINE
     last_night_min_ratio: float = Field(gt=0, le=1.5)
     three_night_min_ratio: float = Field(gt=0, le=1.5)
     talk_to_coach_three_night_ratio: float = Field(gt=0, le=1.5)

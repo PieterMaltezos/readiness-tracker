@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS whoop_sleep (
     rem_min           DOUBLE,
     asleep_min        DOUBLE,                -- light + slow wave + REM
     need_min          DOUBLE,                -- sum of WHOOP sleep_needed components
+    need_baseline_min DOUBLE,                -- WHOOP baseline need, without debt or strain
     sleep_cycle_count INTEGER,
     disturbance_count INTEGER,
     respiratory_rate  DOUBLE,
@@ -151,6 +152,8 @@ CREATE TABLE IF NOT EXISTS daily_readiness (
     PRIMARY KEY (athlete_id, date)
 );
 
+ALTER TABLE whoop_sleep ADD COLUMN IF NOT EXISTS need_baseline_min DOUBLE;
+
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
 -- local date, joined to its recovery. If two main sleeps end on one date, the
 -- later one wins.
@@ -162,6 +165,7 @@ SELECT
     s.score_state      AS sleep_state,
     s.asleep_min,
     s.need_min,
+    s.need_baseline_min,
     r.score_state      AS recovery_state,
     r.recovery_score,
     r.resting_heart_rate,

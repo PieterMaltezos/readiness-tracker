@@ -89,7 +89,10 @@ def history_days(days: Sequence[RecoveryDay], as_of: date, h: HistoryRules) -> i
 
 
 def sleep_summary(
-    days: Sequence[RecoveryDay], as_of: date, fallback_need_min: float
+    days: Sequence[RecoveryDay],
+    as_of: date,
+    fallback_need_min: float,
+    use_baseline_need: bool = True,
 ) -> SleepSummary:
     by_date = {d.date: d for d in days}
 
@@ -97,7 +100,9 @@ def sleep_summary(
         d = by_date.get(dt)
         if d is None or d.sleep_asleep_min is None:
             return None
-        need = d.sleep_need_min if d.sleep_need_min and d.sleep_need_min > 0 else fallback_need_min
+        need = d.sleep_need_baseline_min if use_baseline_need else d.sleep_need_min
+        if not need or need <= 0:
+            need = fallback_need_min
         return d.sleep_asleep_min, need
 
     last = night(as_of)

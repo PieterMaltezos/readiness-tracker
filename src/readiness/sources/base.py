@@ -30,7 +30,8 @@ class RecoveryDay(BaseModel):
     resting_hr_bpm: float | None = None
     recovery_score: float | None = None
     sleep_asleep_min: float | None = None
-    sleep_need_min: float | None = None
+    sleep_need_min: float | None = None  # total need (baseline + debt + strain + naps)
+    sleep_need_baseline_min: float | None = None  # baseline need only
 
 
 class PlannedSession(BaseModel):

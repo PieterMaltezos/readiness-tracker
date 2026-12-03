@@ -348,6 +348,7 @@ def parse_sleep(athlete_id: str, r: dict, tz: ZoneInfo) -> dict:
         )
     ]
     need_min = None if any(v is None for v in need_parts) else _min(sum(need_parts))
+    need_baseline_min = _min(need.get("baseline_milli"))
     end = parse_utc(r["end"])
     return {
         "athlete_id": athlete_id,
@@ -367,6 +368,7 @@ def parse_sleep(athlete_id: str, r: dict, tz: ZoneInfo) -> dict:
         "rem_min": _min(st.get("total_rem_sleep_time_milli")),
         "asleep_min": asleep,
         "need_min": need_min,
+        "need_baseline_min": need_baseline_min,
         "sleep_cycle_count": st.get("sleep_cycle_count"),
         "disturbance_count": st.get("disturbance_count"),
         "respiratory_rate": s.get("respiratory_rate"),
@@ -527,6 +529,7 @@ class WhoopRecoverySource:
                 recovery_score=r["recovery_score"],
                 sleep_asleep_min=r["asleep_min"],
                 sleep_need_min=r["need_min"],
+                sleep_need_baseline_min=r["need_baseline_min"],
             )
             for r in rows
         ]
