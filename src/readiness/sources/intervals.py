@@ -67,7 +67,7 @@ HEALTH_BACK_DAYS = 365
 HEALTH_AHEAD_DAYS = 60
 MESSAGE_DAYS = 14  # comments are read for activities of the last two weeks
 MESSAGE_BACKFILL_DAYS = 120  # once per athlete, so older lactate comments are found too
-MESSAGE_BACKFILL_STATE = "messages.backfill"
+MESSAGE_BACKFILL_STATE = "messages.backfill.v2"  # v2: comments linked to their activity
 # Bump when WELLNESS_FIELDS or ACTIVITY_FIELDS grow: the next sync then reloads the
 # whole backfill window, so older rows get the new fields too.
 FIELDS_VERSION = 2
@@ -212,14 +212,19 @@ def parse_activity(athlete_id: str, a: dict) -> dict:
     }
 
 
-def parse_message(athlete_id: str, intervals_id: str, m: dict) -> dict | None:
+def parse_message(
+    athlete_id: str, intervals_id: str, m: dict, activity_id: str | None = None
+) -> dict | None:
+    """activity_id: the activity whose comments were read. The API's own
+    activity_id field is null on comments (checked 2026-12-04)."""
     content = (m.get("content") or "").strip()
+    activity_id = activity_id or m.get("activity_id")
     if m.get("deleted") or not content:
         return None
     return {
         "athlete_id": athlete_id,
         "message_id": int(m["id"]),
-        "activity_id": str(m["activity_id"]),
+        "activity_id": str(activity_id),
         "created_at": datetime.fromisoformat(m["created"].replace("Z", "+00:00")),
         "author": m.get("name"),
         "by_athlete": m.get("athlete_id") == intervals_id,
@@ -459,6 +464,11 @@ class IntervalsIngest:
         backfill = self.db.last_sync(self.athlete_id, SOURCE, MESSAGE_BACKFILL_STATE) is None
         if backfill:
             days = max(days, MESSAGE_BACKFILL_DAYS)
+            # Comments stored before v2 have no activity ("None"): read them again.
+            self.db.con.execute(
+                "DELETE FROM intervals_message WHERE athlete_id = ? AND activity_id = 'None'",
+                [self.athlete_id],
+            )
         since = self._today() - timedelta(days=days)
         acts = self.db.query(
             "SELECT activity_id FROM intervals_activity WHERE athlete_id = ? AND date >= ?",
@@ -468,7 +478,9 @@ class IntervalsIngest:
         for a in acts:
             msgs = self.api.get(f"/activity/{a['activity_id']}/messages", "read comments")
             rows += [
-                row for m in msgs if (row := parse_message(self.athlete_id, self.intervals_id, m))
+                row
+                for m in msgs
+                if (row := parse_message(self.athlete_id, self.intervals_id, m, a["activity_id"]))
             ]
             self.db.con.execute(
                 "DELETE FROM intervals_message WHERE athlete_id = ? AND activity_id = ?",

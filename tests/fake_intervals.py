@@ -52,7 +52,9 @@ class FakeIntervals:
             return httpx.Response(401)
         mm = _MESSAGES.match(request.url.path)
         if mm and request.method == "GET":
-            return httpx.Response(200, json=self.messages.get(mm[1], []))
+            # like the real API: comments do not carry their activity id
+            msgs = [{**m, "activity_id": None} for m in self.messages.get(mm[1], [])]
+            return httpx.Response(200, json=msgs)
         m = _PATH.match(request.url.path)
         if not m:
             return httpx.Response(404)

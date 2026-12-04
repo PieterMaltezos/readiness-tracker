@@ -49,7 +49,8 @@ def _load_intervals(db: Database, athlete: Athlete) -> None:
     acts = json.loads((d / f"activities_{icu_id}.json").read_text())
     db.upsert("intervals_activity", [icu.parse_activity(aid, a) for a in acts])
     msgs = json.loads((d / f"messages_{icu_id}.json").read_text())
-    db.upsert("intervals_message", [icu.parse_message(aid, icu_id, m) for m in msgs])
+    rows = [icu.parse_message(aid, icu_id, m, m["activity_id"]) for m in msgs]
+    db.upsert("intervals_message", rows)
     health = json.loads((d / f"health_{icu_id}.json").read_text())
     db.upsert("intervals_health", [icu.parse_health(aid, e) for e in health])
     evs = json.loads((d / f"events_{icu_id}.json").read_text())

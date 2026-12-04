@@ -227,3 +227,40 @@ def test_new_fields_trigger_a_full_reload(icu):
     icu.wellness["i900002"] = [{"id": "2026-09-01", "carbohydrates": 400}]
     ingest(icu, db, now).sync_wellness()
     assert db.count("intervals_wellness") == 1  # 3 months back, not just the last 7 days
+
+
+def test_comments_are_linked_to_their_activity_and_old_rows_repaired(icu):
+    """The API leaves activity_id null on comments; the link comes from the request."""
+    db, now = Database(), datetime(2026, 11, 29, 20, tzinfo=UTC)
+    icu.activities["i900002"] = [
+        {
+            "id": "a7",
+            "start_date_local": "2026-11-28T09:00:00",
+            "moving_time": 3600,
+            "name": "Blocks",
+        }
+    ]
+    msg = {"id": 1, "athlete_id": "i900002", "name": "Rider B", "content": "Na blok 1: 1.7"}
+    icu.messages = {"a7": [{**msg, "created": "2026-11-28T12:00:00Z"}]}
+    # a row stored by the earlier version, without its activity
+    db.upsert(
+        "intervals_message",
+        [
+            {
+                "athlete_id": "rider_b",
+                "message_id": 1,
+                "activity_id": "None",
+                "created_at": now,
+                "author": "Rider B",
+                "by_athlete": True,
+                "content": "Na blok 1: 1.7",
+            }
+        ],
+    )
+    ing = ingest(icu, db, now)
+    ing.sync_activities(backfill_days=30)
+    ing.sync_messages()
+    rows = db.query("SELECT activity_id FROM intervals_message")
+    assert [r["activity_id"] for r in rows] == ["a7"]
+    [c] = comments(db, "rider_b", date(2026, 11, 22), date(2026, 11, 29))
+    assert c.session == "Blocks"  # joined to the activity
