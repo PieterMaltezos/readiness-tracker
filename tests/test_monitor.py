@@ -116,7 +116,7 @@ def test_health_sync_replaces_window(icu):
     assert ing.sync_health() == 0 and db.count("intervals_health") == 0
 
 
-def test_message_sync_reads_recent_activities_only(icu):
+def test_message_sync_backfills_once_then_reads_recent_activities(icu):
     db, now = Database(), datetime(2026, 11, 29, 20, tzinfo=UTC)
     icu.activities["i900002"] = [
         {"id": "old", "start_date_local": "2026-10-01T09:00:00", "moving_time": 3600},
@@ -133,11 +133,14 @@ def test_message_sync_reads_recent_activities_only(icu):
     icu.messages = {"new": [msg], "old": [{**msg, "id": 2, "activity_id": "old"}]}
     ing = ingest(icu, db, now)
     ing.sync_activities(backfill_days=90)
-    assert ing.sync_messages() == 1
+    assert ing.sync_messages() == 2  # the first run reaches back 120 days
+    assert ("GET", "/api/v1/activity/old/messages") in icu.calls
+    icu.calls.clear()
+    assert ing.sync_messages() == 1  # after that, the last 14 days only
     assert ("GET", "/api/v1/activity/old/messages") not in icu.calls
     icu.messages["new"] = []  # comment deleted
     ing.sync_messages()
-    assert db.count("intervals_message") == 0
+    assert db.count("intervals_message") == 1  # only the old one, kept from the backfill
 
 
 # --- model ----------------------------------------------------------------------------

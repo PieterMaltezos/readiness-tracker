@@ -330,6 +330,15 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 except Exception as exc:
                     log.exception("weekly report failed")
                     failures.append(f"weekly report: {exc}")
+                from readiness.lactate import export
+
+                try:
+                    path, n = export(db, athletes, settings.data_dir, datetime.now(UTC))
+                    if path is not None:
+                        log.info("lactate sheet: %d readings", n)
+                except Exception as exc:
+                    log.exception("lactate sheet failed")
+                    failures.append(f"lactate sheet: {exc}")
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
         log.exception("morning job crashed")
@@ -371,6 +380,23 @@ def cmd_report(settings: Settings, args: argparse.Namespace) -> int:
             datetime.now(tz),
         )
     print(out)
+    return 0
+
+
+def cmd_lactate(settings: Settings, args: argparse.Namespace) -> int:
+    from readiness.lactate import export
+
+    athletes = load_athletes(settings.athletes_file).athletes
+    path = settings.data_dir / "readiness.duckdb"
+    if not path.exists():
+        print(f"No database at {path}. Run `readiness morning` first.", file=sys.stderr)
+        return 1
+    with Database(path) as db:
+        out, n = export(db, athletes, settings.data_dir, datetime.now(athletes[0].tz))
+    if out is None:
+        print("No lactate in any athlete's comments yet; no sheet written.")
+    else:
+        print(f"{out} ({n} readings)")
     return 0
 
 
@@ -453,6 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--week", help="any day of the week to report (default: last full week)")
     p.add_argument("--athlete", help="only this athlete (default: all)")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("lactate", help="write lactate from athletes' comments to Excel")
+    p.set_defaults(func=cmd_lactate)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
     p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")

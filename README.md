@@ -269,6 +269,24 @@ drop), hours, load, fitness change, comments, nutrition logging, CP and what is
 ahead. The morning job writes it on its first run of each week, and the team
 page has a download button for the last full week. It is not sent anywhere.
 
+### Lactate sheet
+
+```bash
+uv run readiness lactate     # write data/lactate.xlsx now
+```
+
+Athletes who log lactate as comments on their activities in intervals.icu, such
+as "Na blok 2: 1.7", get those values in `data/lactate.xlsx`. The morning job
+rebuilds it from the local database every day, so it never holds duplicates
+(edits in the file are overwritten). It reads other separators ("Na blok 4;
+4.8"), the block's power ("Na blok 1 260 watt: 4.2"), a repeat ("2de meting
+2.6") and "lactaat 2.1" or "La: 2.1" without a block. Sheets: every reading with
+the original comment and a link to the activity; one row per session with a
+column per block; and how it is read. A value outside 0.3–25 mmol/L, one the
+athlete doubts ("twijfel") or a comment that cannot be read gets a note in the
+Check column instead of a guess. Only the athlete's own comments count. The
+first sync reads comments for the last 120 days, then the last 14 days daily.
+
 ## Configuration
 
 | File | Holds | Committed |

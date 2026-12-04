@@ -66,6 +66,8 @@ HEALTH_CATEGORIES = "SICK,INJURED"
 HEALTH_BACK_DAYS = 365
 HEALTH_AHEAD_DAYS = 60
 MESSAGE_DAYS = 14  # comments are read for activities of the last two weeks
+MESSAGE_BACKFILL_DAYS = 120  # once per athlete, so older lactate comments are found too
+MESSAGE_BACKFILL_STATE = "messages.backfill"
 # Bump when WELLNESS_FIELDS or ACTIVITY_FIELDS grow: the next sync then reloads the
 # whole backfill window, so older rows get the new fields too.
 FIELDS_VERSION = 2
@@ -452,7 +454,11 @@ class IntervalsIngest:
         return len(rows)
 
     def sync_messages(self, days: int = MESSAGE_DAYS) -> int:
-        """Comments on the athlete's recent activities (one call per activity)."""
+        """Comments on the athlete's recent activities (one call per activity). The
+        first run per athlete reaches back MESSAGE_BACKFILL_DAYS."""
+        backfill = self.db.last_sync(self.athlete_id, SOURCE, MESSAGE_BACKFILL_STATE) is None
+        if backfill:
+            days = max(days, MESSAGE_BACKFILL_DAYS)
         since = self._today() - timedelta(days=days)
         acts = self.db.query(
             "SELECT activity_id FROM intervals_activity WHERE athlete_id = ? AND date >= ?",
@@ -469,6 +475,8 @@ class IntervalsIngest:
                 [self.athlete_id, a["activity_id"]],
             )
         self.db.upsert("intervals_message", rows)
+        if backfill:
+            self.db.set_sync_state(self.athlete_id, SOURCE, MESSAGE_BACKFILL_STATE, self.now())
         return len(rows)
 
     def sync_health(self) -> int:
