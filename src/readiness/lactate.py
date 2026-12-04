@@ -10,17 +10,33 @@ plain "lactaat 2.1" or "La: 2.1" without a block. A value the athlete doubts
 kept with a note in the Check column instead of being guessed. The workbook is
 rebuilt from the local database each time, so it never holds duplicates, and
 only the athlete's own comments are read.
+
+Power, heart rate and core temperature per block come from intervals.icu. Its own
+list of efforts also holds the warm-up and short bursts, so "block 2" is found by
+the block length in the session name ("LT1 - 6 x 20m", "2 x (3 x 20m)"): the
+efforts within 15% of that length, in order, and only when there are exactly as
+many as planned. Otherwise the block is not guessed and the Check column says so.
 """
 
 from __future__ import annotations
 
+import logging
 import re
-from dataclasses import dataclass
-from datetime import date, datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from readiness.config import Athlete
 from readiness.storage.db import Database
+
+if TYPE_CHECKING:
+    import httpx
+
+    from readiness.config import Settings
+    from readiness.sources.intervals import IntervalsApi
+
+log = logging.getLogger(__name__)
 
 BLOCK = re.compile(r"(?i)\b(?:na|after|post)\s+(?:blok|block|interval|herhaling|rep)\s*(\d{1,2})")
 POWER = re.compile(r"(?i)\b(\d{2,4})\s*(?:w|watt|watts)\b")
@@ -33,6 +49,12 @@ PLAIN = re.compile(
     r"|\bla\s*[:=]?\s*(\d{1,2}[.,]\d{1,2})"
 )
 HINT = re.compile(r"(?i)\b(?:blok|lactaat|lactate|laktat|mmol)\b")
+PLAN = re.compile(
+    r"(?i)(?:\b(\d{1,2})\s*[x×]\s*\(\s*)?\b(\d{1,2})\s*[x×]\s*(\d{1,3})\s*(?:min|m|')(?![a-z])"
+)
+TOLERANCE = 0.15  # an effort counts as a block within 15% of the planned length
+REFETCH_DAYS = 3  # intervals of recent activities are read again (they may be edited)
+CORE_RANGE = (34.0, 42.0)  # plausible core temperature, °C
 LOW, HIGH = 0.3, 25.0
 FILE_NAME = "lactate.xlsx"
 ACTIVITY_URL = "https://intervals.icu/activities/{}"
@@ -83,6 +105,231 @@ class LactateReading:
     commented_at: datetime
     activity_id: str
     check: str | None = None
+    # from intervals.icu, when the block was found
+    measured_w: float | None = None
+    hr_bpm: float | None = None
+    core_avg_c: float | None = None
+    core_end_c: float | None = None
+    block_min: float | None = None
+    intervals_note: str | None = None
+
+    @property
+    def power(self) -> float | None:
+        return self.measured_w if self.measured_w is not None else self.power_w
+
+    @property
+    def notes(self) -> str | None:
+        parts = [self.check, self.intervals_note]
+        if self.measured_w is None and self.power_w is not None:
+            parts.append("power as written")
+        return "; ".join(p for p in parts if p) or None
+
+
+# --- blocks from intervals.icu ----------------------------------------------------------
+
+
+def planned_blocks(name: str | None) -> tuple[int, int] | None:
+    """(number of blocks, minutes each) from a session name, or None."""
+    m = PLAN.search(name or "")
+    if not m:
+        return None
+    return int(m[2]) * int(m[1] or 1), int(m[3])
+
+
+def match_blocks(name: str | None, intervals: list[dict]) -> tuple[tuple[int, int] | None, list]:
+    """The planned blocks and the efforts that match them: [] unless exactly as many
+    efforts of the planned length as planned blocks."""
+    plan = planned_blocks(name)
+    if plan is None:
+        return None, []
+    n, minutes = plan
+    target = minutes * 60
+    hits = [
+        i
+        for i in intervals
+        if i.get("type") == "WORK"
+        and abs((i.get("moving_time") or i.get("elapsed_time") or 0) - target) <= TOLERANCE * target
+    ]
+    if len(hits) == n + 1:
+        hits = _drop_easy_end(hits)
+    return plan, hits if len(hits) == n else []
+
+
+EASY = 0.8  # an extra effort this far below the blocks is the warm-up or cool-down
+
+
+def _drop_easy_end(hits: list[dict]) -> list[dict]:
+    """One effort too many: leave out the first or last one if it is clearly easier
+    than the others (below 80% of their median power); otherwise change nothing."""
+    from statistics import median
+
+    def watts(i: dict) -> float:
+        return i.get("average_watts") or 0
+
+    def easy(i: dict, others: list[dict]) -> bool:
+        return watts(i) < EASY * median(watts(o) for o in others)
+
+    first = easy(hits[0], hits[1:])
+    last = easy(hits[-1], hits[:-1])
+    kept = hits[1:] if first and not last else hits[:-1] if last and not first else hits
+    if kept is not hits and any(easy(i, kept) for i in kept):
+        return hits  # what is left is not a consistent set of blocks either
+    return kept
+
+
+def core_summary(
+    times: list | None, core: list | None, start: int, end: int
+) -> tuple[float | None, float | None]:
+    """Mean core temperature over samples [start, end) and over the block's last minute."""
+    if not core:
+        return None, None
+    lo, hi = CORE_RANGE
+
+    def mean(idx: range) -> float | None:
+        vs = [core[i] for i in idx if i < len(core) and core[i] is not None and lo <= core[i] <= hi]
+        return round(sum(vs) / len(vs), 2) if vs else None
+
+    end = min(end, len(core))
+    if times and len(times) >= end > start:
+        cut = times[end - 1] - 60
+        last = range(next((i for i in range(start, end) if times[i] > cut), start), end)
+    else:
+        last = range(max(start, end - 60), end)
+    return mean(range(start, end)), mean(last)
+
+
+def lactate_activities(db: Database, athlete_id: str) -> list[dict]:
+    """Activities with at least one block reading in the athlete's own comments."""
+    rows = db.query(
+        "SELECT m.activity_id, m.content, a.date, a.name FROM intervals_message m "
+        "JOIN intervals_activity a ON a.athlete_id = m.athlete_id "
+        "AND a.activity_id = m.activity_id WHERE m.athlete_id = ? AND m.by_athlete",
+        [athlete_id],
+    )
+    seen: dict[str, dict] = {}
+    for r in rows:
+        if any(p.block is not None for p in parse_lactate(r["content"])):
+            seen.setdefault(r["activity_id"], r)
+    return list(seen.values())
+
+
+def fetch_blocks(
+    db: Database,
+    api: IntervalsApi,
+    athlete_id: str,
+    today: date,
+    now: datetime,
+    force: bool = False,
+) -> int:
+    """Read the intervals (and core temperature, when found) of activities with
+    lactate comments. Each activity is read once, again while it is recent or not
+    matched, or always with force. Returns the number of activities read."""
+    done = {
+        r["activity_id"]: r
+        for r in db.query(
+            "SELECT activity_id, matched FROM lactate_activity WHERE athlete_id = ?", [athlete_id]
+        )
+    }
+    n = 0
+    for a in lactate_activities(db, athlete_id):
+        aid = a["activity_id"]
+        prev = done.get(aid)
+        if prev and prev["matched"] and not force and a["date"] < today - timedelta(REFETCH_DAYS):
+            continue
+        intervals = api.get(f"/activity/{aid}/intervals", "read intervals").get("icu_intervals")
+        plan, hits = match_blocks(a["name"], intervals or [])
+        blocks = []
+        if hits:
+            streams = api.get(
+                f"/activity/{aid}/streams.json",
+                "read core temperature",
+                types="time,core_temperature",
+            )
+            by_type = {s.get("type"): s.get("data") for s in streams if isinstance(s, dict)}
+            for b, i in enumerate(hits, start=1):
+                avg, end = core_summary(
+                    by_type.get("time"),
+                    by_type.get("core_temperature"),
+                    i.get("start_index") or 0,
+                    i.get("end_index") or 0,
+                )
+                blocks.append(
+                    {
+                        "athlete_id": athlete_id,
+                        "activity_id": aid,
+                        "block": b,
+                        "minutes": round((i.get("moving_time") or i.get("elapsed_time")) / 60, 1),
+                        "power_w": i.get("average_watts"),
+                        "hr_bpm": i.get("average_heartrate"),
+                        "core_avg_c": avg,
+                        "core_end_c": end,
+                    }
+                )
+        found = None
+        if plan:
+            target = plan[1] * 60
+            found = sum(
+                1
+                for i in intervals or []
+                if i.get("type") == "WORK"
+                and abs((i.get("moving_time") or i.get("elapsed_time") or 0) - target)
+                <= TOLERANCE * target
+            )
+        db.con.execute(
+            "DELETE FROM lactate_block WHERE athlete_id = ? AND activity_id = ?", [athlete_id, aid]
+        )
+        db.upsert("lactate_block", blocks)
+        db.upsert(
+            "lactate_activity",
+            [
+                {
+                    "athlete_id": athlete_id,
+                    "activity_id": aid,
+                    "fetched_at": now,
+                    "planned": f"{plan[0]} x {plan[1]} min" if plan else None,
+                    "found": found,
+                    "matched": bool(blocks),
+                }
+            ],
+        )
+        n += 1
+    return n
+
+
+def _attach_blocks(db: Database, ids: dict[str, str], rs: list[LactateReading]) -> None:
+    """Fill in power, heart rate and core temperature from stored blocks."""
+    by_name = {v: k for k, v in ids.items()}
+    acts = {
+        (r["athlete_id"], r["activity_id"]): r for r in db.query("SELECT * FROM lactate_activity")
+    }
+    blocks = {
+        (r["athlete_id"], r["activity_id"], r["block"]): r
+        for r in db.query("SELECT * FROM lactate_block")
+    }
+    for r in rs:
+        if r.block is None or r.mmol is None:
+            continue
+        aid = by_name.get(r.athlete)
+        act = acts.get((aid, r.activity_id))
+        if act is None:
+            continue
+        if not act["matched"]:
+            why = (
+                f"planned {act['planned']}, found {act['found']}"
+                if act["planned"]
+                else "no 'N x M min' in the session name"
+            )
+            r.intervals_note = f"block not found in intervals.icu ({why})"
+            continue
+        b = blocks.get((aid, r.activity_id, r.block))
+        if b is None:
+            r.intervals_note = f"no block {r.block} in {act['planned']}"
+            continue
+        r.measured_w = b["power_w"]
+        r.hr_bpm = b["hr_bpm"]
+        r.core_avg_c = b["core_avg_c"]
+        r.core_end_c = b["core_end_c"]
+        r.block_min = b["minutes"]
 
 
 def readings(db: Database, athletes: list[Athlete]) -> list[LactateReading]:
@@ -140,7 +387,48 @@ def readings(db: Database, athletes: list[Athlete]) -> list[LactateReading]:
                 )
             )
     out.sort(key=lambda x: (x.athlete, x.date))  # stable: keeps the order written
+    _attach_blocks(db, {a.id: a.display_name for a in athletes}, out)
     return out
+
+
+# (title, number format, Excel width): the same columns in Excel and the shared sheet
+COLUMNS = [
+    ("Date", "yyyy-mm-dd", 12),
+    ("Athlete", None, 16),
+    ("Session", None, 28),
+    ("Block", None, 7),
+    ("Measurement", None, 12),
+    ("Lactate (mmol/L)", "0.0", 15),
+    ("Power (W)", "0", 10),
+    ("HR (bpm)", "0", 9),
+    ("Core temp avg (°C)", "0.00", 17),
+    ("Core temp end (°C)", "0.00", 17),
+    ("Block (min)", "0", 11),
+    ("Check", None, 32),
+    ("Comment", None, 40),
+    ("Activity", None, 40),
+    ("Commented", "yyyy-mm-dd hh:mm", 17),
+]
+
+
+def reading_row(r: LactateReading) -> list:
+    return [
+        r.date,
+        r.athlete,
+        r.session,
+        r.block,
+        r.measurement,
+        r.mmol,
+        r.power,
+        r.hr_bpm,
+        r.core_avg_c,
+        r.core_end_c,
+        r.block_min,
+        r.notes,
+        r.comment,
+        ACTIVITY_URL.format(r.activity_id),
+        r.commented_at,
+    ]
 
 
 def write_workbook(rs: list[LactateReading], path: Path, generated: datetime) -> Path:
@@ -165,23 +453,12 @@ def write_workbook(rs: list[LactateReading], path: Path, generated: datetime) ->
 
     ws = wb.active
     ws.title = "Readings"
-    header = ["Date", "Athlete", "Session", "Block", "Power (W)", "Lactate (mmol/L)"]
-    header += ["Measurement", "Comment", "Commented", "Check", "Activity"]
-    sheet(
-        ws,
-        header,
-        [
-            [r.date, r.athlete, r.session, r.block, r.power_w, r.mmol, r.measurement]
-            + [r.comment, r.commented_at, r.check, ACTIVITY_URL.format(r.activity_id)]
-            for r in rs
-        ],
-        [12, 16, 28, 7, 10, 16, 12, 40, 17, 24, 40],
-    )
+    sheet(ws, [c[0] for c in COLUMNS], [reading_row(r) for r in rs], [c[2] for c in COLUMNS])
     for row in ws.iter_rows(min_row=2):
-        row[0].number_format = "yyyy-mm-dd"
-        row[5].number_format = "0.0"
-        row[8].number_format = "yyyy-mm-dd hh:mm"
-        row[10].hyperlink = row[10].value
+        for cell, (_title, fmt, _w) in zip(row, COLUMNS, strict=True):
+            if fmt:
+                cell.number_format = fmt
+        row[-2].hyperlink = row[-2].value
 
     # One row per session, a column per block: the usual way to read a lactate test.
     # A repeated measurement shows as the mean; values with a note are left out.
@@ -212,7 +489,11 @@ def write_workbook(rs: list[LactateReading], path: Path, generated: datetime) ->
         ["Lactate readings from the athletes' own comments on their activities in intervals.icu."],
         ['Read: "Na blok 2: 1.7" (block 2, 1.7 mmol/L), with power ("260 watt") and a repeat'],
         ['("2de meting 2.6") when written; also "lactaat 2.1" or "La: 2.1" without a block.'],
-        ["Check column: outside 0.3–25 mmol/L, doubted by the athlete, or not readable."],
+        ["Power, HR and core temperature per block come from intervals.icu: block N is the"],
+        ['Nth effort of the length in the session name ("6 x 20m"). When that does not add'],
+        ["up, they stay empty (power as written by the athlete, if any)."],
+        ["Check column: outside 0.3–25 mmol/L, doubted by the athlete, not readable, or"],
+        ["block not found in intervals.icu."],
         ["Per session: a column per block; a repeat shows as the mean; values with a"],
         ["note in Check are left out."],
         ["Rebuilt from the local database by the morning job; edits here are overwritten."],
@@ -237,3 +518,109 @@ def export(
     if not rs and not path.exists():
         return None, 0
     return write_workbook(rs, path, generated), len(rs)
+
+
+# --- shared Google Sheet ----------------------------------------------------------------
+
+
+def sheet_rows(rs: list[LactateReading]) -> list[list]:
+    """Newest session first; within a session, in the order written."""
+    ordered = sorted(rs, key=lambda r: (-r.date.toordinal(), r.athlete))
+    rows = []
+    for r in ordered:
+        row = reading_row(r)[:-1]  # no "Commented" timestamp in the shared sheet
+        for i in (6, 7):  # power, heart rate: whole numbers
+            row[i] = None if row[i] is None else round(row[i])
+        if row[10] is not None:
+            row[10] = round(row[10], 1)
+        rows.append(row)
+    return rows
+
+
+def sheet_columns():
+    from readiness.sheets import Column
+
+    return [
+        Column(title, None if fmt == "yyyy-mm-dd" else fmt, is_date=fmt == "yyyy-mm-dd")
+        for title, fmt, _w in COLUMNS[:-1]
+    ]
+
+
+@dataclass
+class Refresh:
+    readings: int = 0
+    activities_read: int = 0
+    workbook: Path | None = None
+    sheet_rows: int | None = None  # None: not written (see sheet_skipped)
+    sheet_skipped: str | None = None
+    errors: list[str] = field(default_factory=list)
+
+
+def refresh(
+    settings: Settings,
+    db: Database,
+    athletes: list[Athlete],
+    http: httpx.Client,
+    now: datetime,
+    sync_comments: bool = False,
+    force: bool = False,
+    sheet: bool = True,
+    dry_run: bool = False,
+) -> Refresh:
+    """Comments (optional) -> blocks from intervals.icu -> Excel -> shared sheet.
+    Every step that fails is reported and the next still runs."""
+    from readiness.sources.intervals import IntervalsApi, IntervalsIngest
+
+    out = Refresh()
+    key = settings.intervals_api_key
+    icu = [a for a in athletes if a.intervals_id()]
+    if key and icu:
+        api = IntervalsApi(key.get_secret_value(), http)
+        for a in icu:
+            try:
+                if sync_comments:
+                    ing = IntervalsIngest(db, api, a.id, a.intervals_id(), a.tz)
+                    ing.sync_activities()
+                    ing.sync_messages()
+                out.activities_read += fetch_blocks(
+                    db, api, a.id, now.astimezone(a.tz).date(), now, force
+                )
+            except Exception as exc:
+                log.exception("lactate blocks for %s failed", a.id)
+                out.errors.append(f"{a.display_name}: {exc}")
+    try:
+        out.workbook, out.readings = export(db, athletes, settings.data_dir, now)
+    except Exception as exc:
+        log.exception("lactate workbook failed")
+        out.errors.append(f"Excel: {exc}")
+    if not sheet:
+        out.sheet_skipped = "not asked"
+        return out
+    if not (settings.lactate_sheet_id and settings.google_service_account_file):
+        out.sheet_skipped = "no shared sheet set up in .env"
+        return out
+    rs = readings(db, athletes)
+    rows = sheet_rows(rs)
+    if dry_run:
+        out.sheet_rows, out.sheet_skipped = len(rows), "dry run"
+        return out
+    from readiness.sheets import ServiceAccount, Sheets, write_table
+
+    try:
+        client = Sheets(
+            ServiceAccount.from_file(settings.google_service_account_file),
+            settings.lactate_sheet_id,
+            http,
+        )
+        tz = athletes[0].tz if athletes else None
+        out.sheet_rows = write_table(
+            client,
+            settings.lactate_sheet_tab,
+            sheet_columns(),
+            rows,
+            note=f"Updated {now.astimezone(tz):%Y-%m-%d %H:%M} by morning-readiness",
+        )
+    except Exception as exc:
+        log.exception("lactate sheet failed")
+        out.errors.append(f"Google Sheet: {exc}")
+    return out

@@ -30,6 +30,12 @@ class Settings(BaseSettings):
     whoop_redirect_uri: str = "http://localhost:8765/callback"
     intervals_api_key: SecretStr | None = None
 
+    # Lactate readings to a tab in a shared Google Sheet, through a Google Cloud
+    # service account. The sheet must be shared with the account's email as Editor.
+    google_service_account_file: Path | None = None
+    lactate_sheet_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
+    lactate_sheet_tab: str = Field(default="Automated_lactate", pattern=r"^[^'!]{1,100}$")
+
     # Morning job: re-check every poll minutes until today's recovery is scored,
     # for at most wait minutes, then publish whatever is known.
     morning_poll_minutes: int = Field(default=10, ge=1, le=60)

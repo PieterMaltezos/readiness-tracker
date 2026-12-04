@@ -11,6 +11,7 @@ import httpx
 OWN_ID = "i999"
 _PATH = re.compile(r"^/api/v1/athlete/(i\d+)(?:/([a-z-]+(?:\.json)?)(?:/(\d+))?)?$")
 _MESSAGES = re.compile(r"^/api/v1/activity/([^/]+)/messages$")
+_ACTIVITY = re.compile(r"^/api/v1/activity/([^/]+)/(intervals|streams\.json)$")
 
 
 class FakeIntervals:
@@ -22,6 +23,8 @@ class FakeIntervals:
         self.activities: dict[str, list[dict]] = {}
         self.messages: dict[str, list[dict]] = {}  # by activity id
         self.power: dict[str, list[dict]] = {}  # by athlete: curves, each with its "id"
+        self.intervals: dict[str, list[dict]] = {}  # by activity id: icu_intervals
+        self.streams: dict[str, list[dict]] = {}  # by activity id: [{type, data}]
         self.profiles: dict[str, dict] = {OWN_ID: {"id": OWN_ID, "name": "Coach"}}
         self.next_id = 1000
         self.calls: list[tuple[str, str]] = []
@@ -55,6 +58,17 @@ class FakeIntervals:
             # like the real API: comments do not carry their activity id
             msgs = [{**m, "activity_id": None} for m in self.messages.get(mm[1], [])]
             return httpx.Response(200, json=msgs)
+        ma = _ACTIVITY.match(request.url.path)
+        if ma and request.method == "GET":
+            if ma[1] not in self.intervals and ma[1] not in self.streams:
+                return httpx.Response(404)
+            if ma[2] == "intervals":
+                body = {"id": ma[1], "icu_intervals": self.intervals.get(ma[1], [])}
+                return httpx.Response(200, json=body)
+            wanted = set(request.url.params.get("types", "").split(","))
+            return httpx.Response(
+                200, json=[x for x in self.streams.get(ma[1], []) if x["type"] in wanted]
+            )
         m = _PATH.match(request.url.path)
         if not m:
             return httpx.Response(404)

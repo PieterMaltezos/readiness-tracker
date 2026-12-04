@@ -15,6 +15,7 @@ build/
 secrets/
 config/athletes.yaml
 *.token.json
+*service-account*.json
 
 # Real data stays local
 data/

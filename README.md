@@ -272,7 +272,9 @@ page has a download button for the last full week. It is not sent anywhere.
 ### Lactate sheet
 
 ```bash
-uv run readiness lactate     # write data/lactate.xlsx now
+uv run readiness lactate             # new comments, Excel and the shared sheet, now
+uv run readiness lactate --dry-run   # count the sheet rows, send nothing
+uv run readiness lactate --force     # read every session's intervals again
 ```
 
 Athletes who log lactate as comments on their activities in intervals.icu, such
@@ -287,6 +289,38 @@ athlete doubts ("twijfel") or a comment that cannot be read gets a note in the
 Check column instead of a guess. Only the athlete's own comments count. The
 first sync reads comments for the last 120 days, then the last 14 days daily.
 
+**Power, HR and core temperature per block** come from intervals.icu. Its list
+of efforts also holds the warm-up and short bursts, so block N is the Nth effort
+of the length in the session name ("LT1 - 6 x 20m", "2 x (3 x 20m)", within
+15%). One extra effort of that length is left out only when it is the first or
+last and clearly easier (a warm-up or cool-down). When the count still does not
+add up, or the name has no "N x M min", nothing is guessed: the Check column says
+"block not found in intervals.icu" and the power the athlete wrote, if any, is
+used ("power as written"). Fix the intervals in intervals.icu and the next run
+picks them up. Core temperature (avg over the block, and over its last minute)
+needs a CORE sensor on the activity.
+
+**Shared Google Sheet (optional).** The same rows, newest first, go to one tab
+of a Google Sheet, through a Google Cloud service account (a robot account):
+
+1. In [Google Cloud console](https://console.cloud.google.com/): create a
+   project, enable the **Google Sheets API**, and create a **service account**
+   (no roles needed). Under its Keys, add a JSON key; save it as
+   `data/google-service-account.json` (never commit it; `data/` is ignored).
+2. Share the spreadsheet with the service account's email
+   (`…@….iam.gserviceaccount.com`) as **Editor**.
+3. In `.env`: `READINESS_LACTATE_SHEET_ID` (the part of the sheet's URL between
+   `/d/` and `/edit`) and `READINESS_LACTATE_SHEET_TAB` (default
+   `Automated_lactate`). The tab must exist.
+4. `uv run readiness lactate --dry-run`, then `uv run readiness lactate`.
+
+The tool rewrites that tab only (after each morning run, and on **Refresh
+lactate sheet** on the team page). It never creates, renames or deletes tabs,
+never touches the other tabs, and refuses a tab that holds anything but its own
+table. Typing in the tab is overwritten: correct the comment or the intervals in
+intervals.icu instead. Cells are written as plain values, so a comment starting
+with `=` never becomes a formula.
+
 ## Configuration
 
 | File | Holds | Committed |
@@ -294,7 +328,7 @@ first sync reads comments for the last 120 days, then the last 14 days daily.
 | `.env` | client ID and secret, API key, feed URLs, paths | no |
 | `config/athletes.yaml` | athletes, timezone, which sources each one has | no |
 | `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets | yes |
-| `data/` | database, weekly reports, per-athlete OAuth tokens (mode 0600) | no |
+| `data/` | database, weekly reports, lactate.xlsx, OAuth tokens (mode 0600), Google key | no |
 
 Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example
 `READINESS_ATHLETE_ME__TP_ICS_URL`.

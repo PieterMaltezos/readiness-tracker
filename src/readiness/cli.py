@@ -330,15 +330,15 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 except Exception as exc:
                     log.exception("weekly report failed")
                     failures.append(f"weekly report: {exc}")
-                from readiness.lactate import export
+                from readiness.lactate import refresh
 
-                try:
-                    path, n = export(db, athletes, settings.data_dir, datetime.now(UTC))
-                    if path is not None:
-                        log.info("lactate sheet: %d readings", n)
-                except Exception as exc:
-                    log.exception("lactate sheet failed")
-                    failures.append(f"lactate sheet: {exc}")
+                out = refresh(settings, db, athletes, http, datetime.now(UTC))
+                log.info(
+                    "lactate: %d readings, sheet %s",
+                    out.readings,
+                    out.sheet_skipped or f"{out.sheet_rows} rows",
+                )
+                failures += [f"lactate: {e}" for e in out.errors]
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
         log.exception("morning job crashed")
@@ -384,20 +384,38 @@ def cmd_report(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_lactate(settings: Settings, args: argparse.Namespace) -> int:
-    from readiness.lactate import export
+    """New comments, blocks from intervals.icu, data/lactate.xlsx and the shared sheet."""
+    from readiness.lactate import refresh
 
     athletes = load_athletes(settings.athletes_file).athletes
     path = settings.data_dir / "readiness.duckdb"
     if not path.exists():
         print(f"No database at {path}. Run `readiness morning` first.", file=sys.stderr)
         return 1
-    with Database(path) as db:
-        out, n = export(db, athletes, settings.data_dir, datetime.now(athletes[0].tz))
-    if out is None:
-        print("No lactate in any athlete's comments yet; no sheet written.")
-    else:
-        print(f"{out} ({n} readings)")
-    return 0
+    with httpx.Client(timeout=30) as http, Database(path) as db:
+        out = refresh(
+            settings,
+            db,
+            athletes,
+            http,
+            datetime.now(UTC),
+            sync_comments=not args.no_sync,
+            force=args.force,
+            sheet=not args.no_sheet,
+            dry_run=args.dry_run,
+        )
+    print(f"{out.readings} readings; intervals read for {out.activities_read} sessions")
+    if out.workbook:
+        print(f"Excel: {out.workbook}")
+    if out.sheet_rows is not None and out.sheet_skipped is None:
+        print(f"Google Sheet: {out.sheet_rows} rows in tab {settings.lactate_sheet_tab!r}")
+    elif out.sheet_skipped == "dry run":
+        print(f"Google Sheet: dry run, would write {out.sheet_rows} rows; nothing sent")
+    elif out.sheet_skipped:
+        print(f"Google Sheet: skipped ({out.sheet_skipped})")
+    for e in out.errors:
+        print(e, file=sys.stderr)
+    return 1 if out.errors else 0
 
 
 def cmd_schedule(settings: Settings, args: argparse.Namespace) -> int:
@@ -480,7 +498,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--athlete", help="only this athlete (default: all)")
     p.set_defaults(func=cmd_report)
 
-    p = sub.add_parser("lactate", help="write lactate from athletes' comments to Excel")
+    p = sub.add_parser(
+        "lactate", help="refresh lactate from comments: Excel and the shared Google Sheet"
+    )
+    p.add_argument("--no-sync", action="store_true", help="skip reading new comments first")
+    p.add_argument("--no-sheet", action="store_true", help="Excel only, not the Google Sheet")
+    p.add_argument("--dry-run", action="store_true", help="count the sheet rows, send nothing")
+    p.add_argument("--force", action="store_true", help="read every session's intervals again")
     p.set_defaults(func=cmd_lactate)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")

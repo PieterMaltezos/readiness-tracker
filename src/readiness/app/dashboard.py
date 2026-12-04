@@ -901,6 +901,60 @@ def report_button(
     )
 
 
+def _refresh_lactate(args: argparse.Namespace, athletes: list[Athlete]) -> None:
+    """Runs before the next page load, while no read connection is open."""
+    import httpx
+
+    from readiness.lactate import refresh
+
+    settings = Settings()
+    try:
+        with httpx.Client(timeout=30) as http, _writable(args) as db:
+            out = refresh(settings, db, athletes, http, datetime.now(UTC), sync_comments=True)
+    except duckdb.Error:
+        st.session_state.lactate_msg = (
+            "error",
+            "The morning job (or another dashboard tab) is using the database. "
+            "Try again in a minute.",
+        )
+        return
+    done = f"{out.readings} readings"
+    if out.sheet_skipped is None and out.sheet_rows is not None:
+        done += f" written to the tab {settings.lactate_sheet_tab}"
+    else:
+        done += f"; Google Sheet skipped ({out.sheet_skipped})"
+    if out.errors:
+        st.session_state.lactate_msg = ("error", done + ".  \n" + "  \n".join(out.errors))
+    else:
+        st.session_state.lactate_msg = ("success", done + ".")
+
+
+def lactate_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
+    settings = Settings()
+    if not (args.fixtures or settings.lactate_sheet_id):
+        return
+    left, right = st.columns([1, 3], vertical_alignment="center")
+    left.button(
+        "Refresh lactate sheet",
+        icon=":material/sync:",
+        disabled=args.fixtures,
+        on_click=_refresh_lactate,
+        args=(args, athletes),
+    )
+    if args.fixtures:
+        right.caption("Not with fixture data.")
+    else:
+        url = f"https://docs.google.com/spreadsheets/d/{settings.lactate_sheet_id}/edit"
+        right.caption(
+            "Reads new comments, adds power, HR and core temperature from intervals.icu, "
+            f"and rewrites the tab [{settings.lactate_sheet_tab}]({url}). The morning job "
+            "does this daily."
+        )
+    msg = st.session_state.pop("lactate_msg", None)
+    if msg:
+        (st.success if msg[0] == "success" else st.error)(msg[1])
+
+
 # --- page ---------------------------------------------------------------------------------
 
 
@@ -1258,6 +1312,7 @@ def _page(
         st.query_params.pop("athlete", None)
         team_page(load_team(db, athletes, rules, as_of), as_of)
         report_button(args, athletes, rules, as_of)
+        lactate_button(args, athletes)
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id

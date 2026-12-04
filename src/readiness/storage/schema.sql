@@ -324,3 +324,28 @@ FROM (
 LEFT JOIN whoop_recovery r
     ON r.athlete_id = s.athlete_id AND r.sleep_id = s.sleep_id
 WHERE s.rn = 1;
+
+-- Lactate: power, heart rate and core temperature per block, from intervals.icu.
+-- One row per activity that has lactate comments; matched is false when the blocks
+-- could not be found with confidence (then no block rows are stored).
+CREATE TABLE IF NOT EXISTS lactate_activity (
+    athlete_id   VARCHAR NOT NULL,
+    activity_id  VARCHAR NOT NULL,
+    fetched_at   TIMESTAMPTZ NOT NULL,
+    planned      VARCHAR,                  -- e.g. "6 x 20 min", read from the session name
+    found        INTEGER,                  -- efforts of that length in the activity
+    matched      BOOLEAN NOT NULL,
+    PRIMARY KEY (athlete_id, activity_id)
+);
+
+CREATE TABLE IF NOT EXISTS lactate_block (
+    athlete_id   VARCHAR NOT NULL,
+    activity_id  VARCHAR NOT NULL,
+    block        INTEGER NOT NULL,         -- 1 = the first effort of the planned length
+    minutes      DOUBLE,
+    power_w      DOUBLE,
+    hr_bpm       DOUBLE,
+    core_avg_c   DOUBLE,                   -- core temperature over the block
+    core_end_c   DOUBLE,                   -- over its last minute
+    PRIMARY KEY (athlete_id, activity_id, block)
+);

@@ -5,6 +5,7 @@ description = "Morning readiness dashboard: recovery, planned training and fuell
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=51.0.1",
     "duckdb>=2.0.1",
     "httpx>=0.29.0",
     "icalendar>=7.3.2",
