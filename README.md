@@ -68,6 +68,10 @@ Athletes come in two ways:
   carbs the athlete logs in the wellness entry against calories burned in
   training, with carbs in g/kg from their latest weight. A day without an entry
   stays empty, never zero. Like training load, this is context for the status.
+- **Coach rating**: once a week you rate each athlete green (on track), amber
+  (watch) or red (concern) with a short note. It sits next to the automatic daily
+  status, never changes it, and is kept per week as history. It is stored only
+  in the local database.
 - **Planned sessions** get an intensity estimate (easy, moderate, hard, unknown)
   from the coach's title: race markers, the highest training zone (Z4 and up is
   hard), % targets, then English and Dutch keywords. Heat sessions carry a
@@ -88,8 +92,8 @@ Athletes come in two ways:
 | 6 | Morning job, intervals.icu note, local daily schedule | done, verified live; 7-day unattended run pending |
 | 7 | Athletes through intervals.icu, training load, team dashboard | done, verified on real data |
 | 8 | Athlete comments, sick and injured log, energy balance | done, verified on real data |
-| 9 | Weekly coach rating (red, amber, green) | next |
-| 10 | Power profile (CP, W′, power-duration) | planned |
+| 9 | Weekly coach rating (red, amber, green) | done |
+| 10 | Power profile (CP, W′, power-duration) | next |
 | 11 | Season calendar with race readiness | planned |
 | 12 | Weekly coach report | planned |
 
@@ -220,14 +224,17 @@ uv run readiness dashboard
 ```
 
 Open http://127.0.0.1:8501. It starts on the team page: one row per athlete with
-status, the reasons, today's plan, fitness, fatigue, form, hours and load, and a
+status, your weekly rating, the reasons, today's plan, fitness, fatigue, form, hours and load, and a
 strip with each athlete's status over the last 28 days. Pick an athlete at the
-top for their page: status and reasons, today's plan, training load (with a
+top for their page: status and reasons, today's plan, your rating for this
+week (with 8 weeks of ratings next to the daily statuses), training load (with a
 fitness and fatigue chart), 8 weeks of HRV, resting HR and sleep, and the next 7
 days. `--athlete me` opens on one athlete; `--date 2026-11-28` shows another day;
 `--fixtures` shows synthetic data.
 
-The dashboard only reads; the morning job fetches the data. It listens on this
+The dashboard reads; the morning job fetches the data. Its only write is your
+weekly rating, to the local database; if the morning job is running at that
+moment, it asks you to try again in a minute. It listens on this
 computer only, never on a public port. To reach it from another device, use
 Tailscale or an SSH tunnel. `readiness status --athlete <id>` prints one
 athlete's status in the terminal.

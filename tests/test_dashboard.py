@@ -95,3 +95,36 @@ def test_athlete_page_renders_headless_with_fixtures(monkeypatch, repo):
     assert "Talk to coach" in text
     assert any("Last 8 weeks" in h.value for h in at.header)
     assert any("Next 7 days" in h.value for h in at.header)
+
+
+def test_team_table_shows_coach_rating(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception, at.exception
+    table = at.dataframe[0].value
+    names = [a.split(" 🩹")[0].split(" 🤒")[0] for a in table["Athlete"]]
+    coach = dict(zip(names, table["Coach"], strict=True))
+    assert coach["Rider B"] == "🔴 Concern"
+    assert coach["Me"] == "🟠 Watch (last wk)"
+
+
+def test_coach_rating_save_and_clear(monkeypatch, repo):
+    at = _app(monkeypatch, repo, "--athlete", "rider_a").run()
+    assert not at.exception, at.exception
+    assert any("Coach rating this week" in h.value for h in at.subheader)
+    # Save without a rating: refused with a message, nothing written
+    save = next(b for b in at.button if b.label == "Save")
+    save.click().run()
+    assert any("Pick green" in e.value for e in at.error)
+    at.radio[0].set_value("amber")
+    at.text_area[0].set_value("Legs heavy after camp.")
+    next(b for b in at.button if b.label == "Save").click().run()
+    assert not at.exception, at.exception
+    assert any("Rating saved" in s.value for s in at.success)
+    history = next(df.value for df in at.dataframe if "Week of" in df.value.columns)
+    assert history["Coach"].iloc[0] == "🟠 Watch"
+    assert history["Note"].iloc[0] == "Legs heavy after camp."
+    # Clear it again (the fixture database is shared within the test run)
+    next(b for b in at.button if b.label == "Clear").click().run()
+    assert any("Rating cleared" in s.value for s in at.success)
+    history = next(df.value for df in at.dataframe if "Week of" in df.value.columns)
+    assert history["Coach"].iloc[0] == "–"

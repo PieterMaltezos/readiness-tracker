@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from readiness.config import Athlete
+from readiness.model.rating import set_rating
 from readiness.sources import intervals as icu
 from readiness.sources import trainingpeaks as tp
 from readiness.sources import whoop
@@ -78,4 +79,21 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
     for athlete in fixture_roster():
         if athlete.intervals_athlete_id:
             _load_intervals(db, athlete)
+    _fixture_ratings(db)
     return db
+
+
+FIXTURE_RATINGS = [  # (athlete, week, rating, note)
+    ("me", date(2026, 11, 2), "green", None),
+    ("me", date(2026, 11, 9), "green", "Good block, sleep consistent."),
+    ("me", date(2026, 11, 16), "amber", "HRV drifting down. Keep an eye on it."),
+    ("rider_b", date(2026, 11, 16), "amber", "Fatigue building."),
+    ("rider_b", date(2026, 11, 23), "red", "Form deep in high risk. Call on Monday."),
+    ("rider_c", date(2026, 11, 23), "amber", "Knee: physio Wednesday."),
+]
+
+
+def _fixture_ratings(db: Database) -> None:
+    for athlete_id, week, rating, note in FIXTURE_RATINGS:
+        at = datetime.combine(week, time(18), UTC) + timedelta(days=4)  # Friday evening
+        set_rating(db, athlete_id, week, rating, note, at)

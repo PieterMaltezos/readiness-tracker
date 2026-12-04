@@ -1,4 +1,5 @@
-"""Streamlit dashboard. Read-only: it never writes to the database or any service.
+"""Streamlit dashboard. It reads the local database; its only write is the coach's
+weekly rating, to that same local database. It never writes to any service.
 
 uv run readiness dashboard                  # team overview, then any athlete
 uv run readiness dashboard --athlete me     # open on one athlete
@@ -9,17 +10,28 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date, datetime
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
 
 import altair as alt
 import duckdb
 import pandas as pd
 import streamlit as st
 
-from readiness.app.data import STATUS_STYLE, TEAM_DAYS, DashboardData, TeamRow, load, load_team
+from readiness.app.data import (
+    STATUS_STYLE,
+    TEAM_DAYS,
+    DashboardData,
+    TeamRow,
+    WeekView,
+    load,
+    load_team,
+)
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
 from readiness.model.load import LoadSummary
 from readiness.model.monitor import EnergySummary
+from readiness.model.rating import NOTE_MAX, RATING_STYLE, RATINGS, clear_rating, set_rating
 from readiness.model.rules import Level
 from readiness.sources.base import PlannedSession
 from readiness.storage.db import Database
@@ -71,9 +83,23 @@ def _context(args: argparse.Namespace) -> tuple[list[Athlete], Rules, date, Data
         # dashboard never blocks the morning job for longer than one page load.
         Database(path).close()
         return athletes, rules, as_of, Database(path, read_only=True)
-    except duckdb.IOException:
+    except (duckdb.IOException, duckdb.ConnectionException):
+        # Another process (the morning job) or a rating being saved holds the file.
         st.warning("The morning job is updating the data. Reload in a minute.")
         st.stop()
+
+
+@contextmanager
+def _writable(args: argparse.Namespace) -> Iterator[Database]:
+    """A short-lived write connection, for the coach rating only."""
+    if args.fixtures:
+        yield _fixture_db()
+        return
+    db = Database(Settings().data_dir / "readiness.duckdb")
+    try:
+        yield db
+    finally:
+        db.close()
 
 
 # --- pieces -------------------------------------------------------------------------------
@@ -315,6 +341,15 @@ def _carbs_yday(e: EnergySummary | None) -> str:
     return f"{y.carbs_g_per_kg:.1f} g/kg"
 
 
+def _coach_cell(r: TeamRow) -> str:
+    if r.rating is None:
+        return "–"
+    text = f"{r.rating.icon} {r.rating.label}"
+    if not r.rating_is_current:
+        text += " (last wk)"
+    return text
+
+
 HEALTH_ICON = {"SICK": "🤒", "INJURED": "🩹"}
 
 
@@ -342,6 +377,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
             {
                 "Status": f"{STATUS_DOT[st_]} {STATUS_STYLE[st_][1]}",
                 "Athlete": f"{r.athlete.display_name} {icons}".strip(),
+                "Coach": _coach_cell(r),
                 "Why": _why(r, as_of),
                 "Today": " + ".join(s.title for s in r.sessions_today) or "–",
                 "Fitness": _fmt(ls.fitness),
@@ -356,7 +392,9 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
         pd.DataFrame(out),
         hide_index=True,
         width="stretch",
-        column_config={"Why": st.column_config.TextColumn(width="large")},
+        column_config={
+            "Why": st.column_config.TextColumn(width="large"),
+        },
     )
 
 
@@ -405,8 +443,10 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
     )
     team_table(rows, as_of)
     st.caption(
-        "Athletes to look at first are on top. Form is (fitness − fatigue) as % of "
-        "fitness. Last 7 days: hours · load. Rough: sessions felt poor or weak, or "
+        "Athletes to look at first are on top. Coach: your weekly rating (notes "
+        "on the athlete page); last week's shows until you rate the new week. "
+        "Form is (fitness − fatigue) as % of fitness. Last 7 days: hours · load. "
+        "Rough: sessions felt poor or weak, or "
         "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
         "Load, health, comments and nutrition are context; they do not change the "
         "status. Pick an athlete above for details."
@@ -539,7 +579,107 @@ def health_log(data: DashboardData) -> None:
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
-def athlete_page(data: DashboardData) -> None:
+def _rating_keys(data: DashboardData) -> tuple[str, str]:
+    base = f"rate_{data.athlete.id}_{data.this_week.start:%Y%m%d}"
+    return base + "_rating", base + "_note"
+
+
+def _save_rating(args: argparse.Namespace, data: DashboardData, clear: bool) -> None:
+    rating_key, note_key = _rating_keys(data)
+    rating = st.session_state.get(rating_key)
+    week = data.this_week.start
+    try:
+        with _writable(args) as db:
+            if clear:
+                clear_rating(db, data.athlete.id, week)
+            elif rating is None:
+                st.session_state.rating_msg = ("error", "Pick green, amber or red first.")
+                return
+            else:
+                note = st.session_state.get(note_key)
+                set_rating(db, data.athlete.id, week, rating, note, datetime.now(UTC))
+    except duckdb.Error:
+        st.session_state.rating_msg = (
+            "error",
+            "Could not save: the morning job (or another dashboard tab) is using the "
+            "database. Try again in a minute.",
+        )
+        return
+    except ValueError as e:
+        st.session_state.rating_msg = ("error", str(e))
+        return
+    if clear:
+        st.session_state.pop(rating_key, None)
+        st.session_state.pop(note_key, None)
+    st.session_state.rating_msg = ("success", "Rating cleared." if clear else "Rating saved.")
+
+
+def _status_mix(w: WeekView) -> str:
+    return (
+        " ".join(f"{STATUS_DOT[s]}{w.statuses[s]}" for s in STATUS_DOT if w.statuses.get(s)) or "–"
+    )
+
+
+def coach_rating(args: argparse.Namespace, data: DashboardData) -> None:
+    st.subheader("Coach rating this week")
+    week = data.this_week
+    if week is None:
+        return
+    current = week.rating
+    rating_key, note_key = _rating_keys(data)
+    left, right = st.columns([2, 3], gap="large")
+    with left:
+        with st.form(f"form_{rating_key}", border=False):
+            st.radio(
+                f"Week of {week.start:%-d %b}",
+                RATINGS,
+                index=None if current is None else RATINGS.index(current.rating),
+                format_func=lambda r: f"{RATING_STYLE[r][0]} {RATING_STYLE[r][1]}",
+                horizontal=True,
+                key=rating_key,
+            )
+            st.text_area(
+                "Note (only you see this)",
+                value=(current.note or "") if current else "",
+                max_chars=NOTE_MAX,
+                height=90,
+                key=note_key,
+            )
+            a, b = st.columns(2)
+            a.form_submit_button(
+                "Save", type="primary", on_click=_save_rating, args=(args, data, False)
+            )
+            b.form_submit_button(
+                "Clear", disabled=current is None, on_click=_save_rating, args=(args, data, True)
+            )
+        msg = st.session_state.pop("rating_msg", None)
+        if msg:
+            (st.success if msg[0] == "success" else st.error)(msg[1])
+        if current is not None:
+            st.caption(f"Set {current.set_at.astimezone(data.athlete.tz):%a %-d %b %H:%M}.")
+    with right:
+        rows = [
+            {
+                "Week of": f"{w.start:%-d %b}",
+                "Coach": "–" if w.rating is None else f"{w.rating.icon} {w.rating.label}",
+                "Daily status": _status_mix(w),
+                "Note": (w.rating.note or "") if w.rating else "",
+            }
+            for w in reversed(data.weeks)
+        ]
+        st.dataframe(
+            pd.DataFrame(rows),
+            hide_index=True,
+            width="stretch",
+            column_config={"Note": st.column_config.TextColumn(width="large")},
+        )
+        st.caption(
+            "Your rating next to the automatic daily status for each week (days per "
+            "status). The rating is stored only in the local database."
+        )
+
+
+def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
     health_banner(data)
     left, right = st.columns([3, 2], gap="large")
     with left:
@@ -547,6 +687,9 @@ def athlete_page(data: DashboardData) -> None:
     with right:
         plan_today(data)
     health_log(data)
+
+    st.divider()
+    coach_rating(args, data)
 
     st.divider()
     athlete_voice(data)
@@ -643,7 +786,7 @@ def _page(
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id
-        athlete_page(load(db, athlete, rules, as_of))
+        athlete_page(load(db, athlete, rules, as_of), args)
 
 
 main()

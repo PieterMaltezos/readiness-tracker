@@ -233,6 +233,16 @@ CREATE TABLE IF NOT EXISTS intervals_health (
     PRIMARY KEY (athlete_id, event_id)
 );
 
+-- The coach's own weekly rating per athlete (the dashboard's only write). Local only.
+CREATE TABLE IF NOT EXISTS coach_rating (
+    athlete_id VARCHAR     NOT NULL,
+    week_start DATE        NOT NULL,        -- Monday
+    rating     VARCHAR     NOT NULL CHECK (rating IN ('green', 'amber', 'red')),
+    note       VARCHAR,
+    set_at     TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, week_start)
+);
+
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
 -- local date, joined to its recovery. If two main sleeps end on one date, the
 -- later one wins.

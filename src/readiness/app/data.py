@@ -19,6 +19,7 @@ from readiness.model.monitor import (
     health_cases,
     session_feels,
 )
+from readiness.model.rating import CoachRating, latest, ratings, week_start
 from readiness.model.rules import Level, Readiness, Status, evaluate
 from readiness.sources import registry
 from readiness.sources.base import PlannedSession, RecoveryDay
@@ -48,6 +49,15 @@ class TrendPoint:
 
 
 @dataclass
+class WeekView:
+    """One week: the coach's rating next to the mix of automatic daily statuses."""
+
+    start: date
+    rating: CoachRating | None = None
+    statuses: dict[str, int] = field(default_factory=dict)  # status value: days
+
+
+@dataclass
 class DashboardData:
     athlete: Athlete
     as_of: date
@@ -60,6 +70,11 @@ class DashboardData:
     feels: list[SessionFeel] = field(default_factory=list)
     health: list[HealthCase] = field(default_factory=list)
     energy: EnergySummary | None = None
+    weeks: list[WeekView] = field(default_factory=list)  # oldest first, this week last
+
+    @property
+    def this_week(self) -> WeekView | None:
+        return self.weeks[-1] if self.weeks else None
 
     @property
     def active_health(self) -> list[HealthCase]:
@@ -123,6 +138,7 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
     )
     trends = trend_points(days, as_of, rules, athlete.sleep_need_hours) if has else []
     return DashboardData(
+        weeks=week_views(db, athlete.id, as_of, trends),
         athlete=athlete,
         as_of=as_of,
         today=today,
@@ -135,6 +151,23 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         health=health_cases(db, athlete.id, as_of),
         energy=energy(db, athlete.id, as_of, n_days=TREND_DAYS),
     )
+
+
+def week_views(
+    db: Database, athlete_id: str, as_of: date, trends: list[TrendPoint], n_weeks: int = 8
+) -> list[WeekView]:
+    first = week_start(as_of) - timedelta(weeks=n_weeks - 1)
+    by_week = {r.week_start: r for r in ratings(db, athlete_id, first, as_of)}
+    weeks = {
+        first + timedelta(weeks=i): WeekView(first + timedelta(weeks=i)) for i in range(n_weeks)
+    }
+    for w in weeks.values():
+        w.rating = by_week.get(w.start)
+    for p in trends:
+        w = weeks.get(week_start(p.date))
+        if w is not None:
+            w.statuses[p.status] = w.statuses.get(p.status, 0) + 1
+    return list(weeks.values())
 
 
 @dataclass
@@ -150,6 +183,11 @@ class TeamRow:
     rough_sessions_7d: int = 0
     feel_sessions_7d: int = 0
     energy: EnergySummary | None = None
+    rating: CoachRating | None = None  # this week's, or else last week's
+
+    @property
+    def rating_is_current(self) -> bool:
+        return self.rating is not None and self.rating.week_start == week_start(self.today.date)
 
     @property
     def flags(self) -> list[str]:
@@ -204,6 +242,7 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
                 rough_sessions_7d=sum(f.rough for f in feels),
                 feel_sessions_7d=len(feels),
                 energy=energy(db, a.id, as_of, n_days=RECENT_DAYS + 1),
+                rating=latest(db, a.id, as_of),
             )
         )
     rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))
