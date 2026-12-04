@@ -315,7 +315,7 @@ of a Google Sheet, through a Google Cloud service account (a robot account):
 4. `uv run readiness lactate --dry-run`, then `uv run readiness lactate`.
 
 The tool rewrites that tab only (after each morning run, and on **Refresh
-sheets** on the team page). It never creates, renames or deletes tabs,
+gear and lactate** on the team page). It never creates, renames or deletes tabs,
 never touches the other tabs, and refuses a tab that holds anything but its own
 table. Typing in the tab is overwritten: correct the comment or the intervals in
 intervals.icu instead. Cells are written as plain values, so a comment starting
@@ -324,8 +324,7 @@ with `=` never becomes a formula.
 ### Gear
 
 ```bash
-uv run readiness gear             # gear from intervals.icu, fill Automated_gear
-uv run readiness gear --dry-run   # count the rows, send nothing
+uv run readiness gear             # read gear from intervals.icu now
 ```
 
 Gear comes from each athlete's **Gear page in intervals.icu**; the tool only
@@ -336,12 +335,13 @@ meter) count that bike's rides, and **reminders** ("replace every 3,000 km",
 "service every 365 days") track what is used. Set those up there, per athlete
 (or as their coach).
 
-The tool shows per item the status from its most-used reminder (🔴 overdue,
-🟠 due soon from 90%, 🟢 ok, 💤 snoozed, ⚪ no reminder), km, hours and rides:
-on the athlete page, as a Gear column in the team table and in the
-`Automated_gear` tab (the tab must exist). Bikes that rides in the last year were
-on but that are not on the athlete's Gear page are listed too (by id when the
-bike has no name), so they can be added there.
+The dashboard shows per item the status from its most-used reminder (🔴 overdue,
+🟠 due soon from 90%, 🟢 ok, 💤 snoozed, ⚪ no reminder), km, hours and rides. The
+team page has a **Gear** section: what needs attention across the team first,
+all gear folded below it, bikes that rides in the last year were on but that are
+not on the athlete's Gear page (by id when the bike has no name), and the team's
+own equipment. The team table has a Gear column, and each athlete page its own
+gear. Nothing about gear goes to the shared sheet.
 
 Kit per lactate session: the bike is the ride's own. Wheels and tyres are the
 ones attached to that bike now; with one wheelset (or tyre) that one is shown,
@@ -356,7 +356,7 @@ account you coach, or your own: set `READINESS_TEAM_GEAR_ATHLETE` to its id. It
 shows on the team page.
 
 Rides with their bike are read back a year on the first run, then the last two
-weeks daily. **Refresh sheets** on the team page does gear and lactate in one go.
+weeks daily. **Refresh gear and lactate** on the team page reads both now.
 
 ## Configuration
 

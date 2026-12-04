@@ -4,7 +4,6 @@ from datetime import UTC, date, datetime
 
 import httpx
 import pytest
-from fake_google import FakeGoogle
 from fake_intervals import FakeIntervals
 
 from readiness.app.data import team_kit
@@ -255,60 +254,41 @@ def test_sync_gear_replaces_the_list_and_reads_rides_once_back(icu):
     assert gear(db, TODAY).unregistered() == []
 
 
-# --- refresh and the sheet -----------------------------------------------------------------
+# --- refresh ----------------------------------------------------------------------------
 
 
-@pytest.fixture
-def google(tmp_path):
-    g = FakeGoogle()
-    g.add_tab("Automated_gear", 4)
-    g.key_file(tmp_path / "sa.json")
-    return g
+def _http(icu):
+    return httpx.Client(transport=httpx.MockTransport(icu.handler))
 
 
-def _http(icu, google):
-    def handle(request):
-        return (icu if request.url.host == "intervals.icu" else google).handler(request)
-
-    return httpx.Client(transport=httpx.MockTransport(handle))
+def _settings(tmp_path, icu):
+    return Settings(_env_file=None, data_dir=tmp_path, intervals_api_key=icu.key)
 
 
-def _settings(tmp_path, icu, google):
-    return Settings(
-        _env_file=None,
-        data_dir=tmp_path,
-        intervals_api_key=icu.key,
-        google_service_account_file=tmp_path / "sa.json",
-        lactate_sheet_id=google.sheet_id,
+def test_refresh_stores_gear_for_the_dashboard(icu, tmp_path):
+    db = Database()
+    out = refresh(_settings(tmp_path, icu), db, [RIDER], _http(icu), NOW)
+    assert (out.items, out.rides_read, out.errors) == (6, 2, [])
+    assert out.unregistered == ["Rider B: Gravel (1 rides)"]
+    first = gear(db, TODAY).current("rider_b")[0]
+    assert (first.name, first.status(TODAY), first.worst(TODAY).text) == (
+        "Chain #2",
+        "overdue",
+        "Replace: 3,100 of 3,000 km",
     )
 
 
-def test_refresh_fills_the_gear_tab(icu, google, tmp_path):
-    db, s = Database(), _settings(tmp_path, icu, google)
-    out = refresh(s, db, [RIDER], _http(icu, google), NOW, dry_run=True)
-    assert (out.items, out.rides_read, out.sheet_rows, out.sheet_skipped) == (6, 2, 6, "dry run")
-    assert out.unregistered == ["Rider B: Gravel (1 rides)"]
-    assert google.tabs["Automated_gear"]["cells"] == {}
-    out = refresh(s, db, [RIDER], _http(icu, google), NOW)
-    assert out.sheet_rows == 6 and out.errors == []
-    grid = google.grid("Automated_gear")
-    assert grid[0][:7] == ["Athlete", "Item", "Type", "Bike", "Status", "Used (%)", "Reminder"]
-    assert grid[1][1:7] == [
-        "Chain #2",
-        "Chain",
-        "Aeroad",
-        "🔴 overdue",
-        103,
-        "Replace: 3,100 of 3,000 km",
-    ]
-    assert grid[-1][1:5] == ["Gravel", "Bike (on rides)", "", "⚪ not in intervals.icu gear"]
+def test_refresh_reports_a_failing_athlete(icu, tmp_path):
+    other = Athlete(id="x", display_name="X", intervals_athlete_id="i999999")  # not coached
+    out = refresh(_settings(tmp_path, icu), Database(), [other, RIDER], _http(icu), NOW)
+    assert out.items == 6 and len(out.errors) == 1 and out.errors[0].startswith("X: ")
 
 
-def test_refresh_without_gear(tmp_path):
+def test_refresh_without_key(tmp_path):
     out = refresh(
         Settings(_env_file=None, data_dir=tmp_path), Database(), [RIDER], httpx.Client(), NOW
     )
-    assert out.sheet_skipped == "no gear and no rides with a bike yet"
+    assert (out.items, out.unregistered, out.errors) == (0, [], [])
 
 
 def test_bikes_without_any_gear_list_still_show(icu):
@@ -319,7 +299,7 @@ def test_bikes_without_any_gear_list_still_show(icu):
     assert g.current() == [] and [u.label for u in g.unregistered()] == ["b1", "Gravel"]
 
 
-def test_lactate_rows_show_the_kit(icu, google, tmp_path):
+def test_lactate_rows_show_the_kit(icu, tmp_path):
     from readiness.lactate import readings
 
     db = Database()
@@ -347,6 +327,6 @@ def test_lactate_rows_show_the_kit(icu, google, tmp_path):
             }
         ],
     )
-    refresh(_settings(tmp_path, icu, google), db, [RIDER], _http(icu, google), NOW)
+    refresh(_settings(tmp_path, icu), db, [RIDER], _http(icu), NOW)
     [r] = readings(db, [RIDER])
     assert (r.bike, r.wheels, r.tyres) == ("Aeroad", "Zipp 404", "GP5000")

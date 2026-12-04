@@ -228,8 +228,15 @@ class TeamRow:
 STATUS_ORDER = [Status.TALK_TO_COACH, Status.CAUTION, Status.INSUFFICIENT, Status.GO]
 
 
-def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) -> list[TeamRow]:
-    """Every athlete's day at a glance, the ones to look at first on top."""
+def load_team(
+    db: Database,
+    athletes: list[Athlete],
+    rules: Rules,
+    as_of: date,
+    team_gear_athlete: str | None = None,
+) -> list[TeamRow]:
+    """Every athlete's day at a glance, the ones to look at first on top. The team
+    gear account's items are team equipment, not that athlete's own gear."""
     rows = []
     g = gear(db, as_of)
     for a in athletes:
@@ -262,7 +269,11 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
                 rating=latest(db, a.id, as_of),
                 power=power_profile(db, a.id, as_of),
                 season=season(db, a.id, as_of, rules.races),
-                gear=g.attention(a.id) if g and g.current(a.id) else None,
+                gear=(
+                    g.attention(a.id)
+                    if g and a.id != team_gear_athlete and g.current(a.id)
+                    else None
+                ),
             )
         )
     rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))

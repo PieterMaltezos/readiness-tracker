@@ -35,17 +35,9 @@ class Settings(BaseSettings):
     google_service_account_file: Path | None = None
     lactate_sheet_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
     lactate_sheet_tab: str = Field(default="Automated_lactate", pattern=r"^[^'!]{1,100}$")
-    # Gear comes from each athlete's intervals.icu gear list. The tool fills one tab
-    # (same spreadsheet as lactate unless READINESS_GEAR_SHEET_ID is set). Team kit
-    # (lactate meters, sensors) is the gear of one athlete in athletes.yaml, e.g. a
-    # separate "team" intervals.icu account you coach, or your own.
-    gear_sheet_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
-    gear_sheet_tab: str = Field(default="Automated_gear", pattern=r"^[^'!]{1,100}$")
+    # Team kit (lactate meters, sensors) is the gear of one athlete in athletes.yaml,
+    # e.g. a separate "team" intervals.icu account you coach, or your own.
     team_gear_athlete: str | None = None
-
-    @property
-    def gear_sheet(self) -> str | None:
-        return self.gear_sheet_id or self.lactate_sheet_id
 
     # Morning job: re-check every poll minutes until today's recovery is scored,
     # for at most wait minutes, then publish whatever is known.

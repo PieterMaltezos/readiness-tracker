@@ -342,11 +342,7 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 from readiness.gear import refresh as refresh_gear
 
                 gout = refresh_gear(settings, db, athletes, http, datetime.now(UTC))
-                log.info(
-                    "gear: %d items, %s",
-                    gout.items,
-                    gout.sheet_skipped or f"{gout.sheet_rows} rows",
-                )
+                log.info("gear: %d items, %d rides read", gout.items, gout.rides_read)
                 failures += [f"gear: {e}" for e in gout.errors]
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
@@ -428,7 +424,7 @@ def cmd_lactate(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
-    """Gear from intervals.icu, to the Automated_gear tab."""
+    """Gear from intervals.icu, for the dashboard."""
     from readiness.gear import refresh
 
     athletes = load_athletes(settings.athletes_file).athletes
@@ -437,18 +433,12 @@ def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
         print(f"No database at {path}. Run `readiness morning` first.", file=sys.stderr)
         return 1
     with httpx.Client(timeout=30) as http, Database(path) as db:
-        out = refresh(settings, db, athletes, http, datetime.now(UTC), dry_run=args.dry_run)
+        out = refresh(settings, db, athletes, http, datetime.now(UTC))
     print(f"{out.items} gear items in intervals.icu; {out.rides_read} rides read")
     if out.unregistered:
         print("Bikes on rides that are not on the athlete's Gear page in intervals.icu:")
         for u in out.unregistered:
             print(f"  {u}")
-    if out.sheet_skipped == "dry run":
-        print(f"Google Sheet: dry run, would write {out.sheet_rows} rows; nothing sent")
-    elif out.sheet_skipped:
-        print(f"Google Sheet: skipped ({out.sheet_skipped})")
-    else:
-        print(f"Google Sheet: {out.sheet_rows} rows in tab {settings.gear_sheet_tab!r}")
     for e in out.errors:
         print(e, file=sys.stderr)
     return 1 if out.errors else 0
@@ -543,8 +533,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--force", action="store_true", help="read every session's intervals again")
     p.set_defaults(func=cmd_lactate)
 
-    p = sub.add_parser("gear", help="gear from intervals.icu, to the shared sheet")
-    p.add_argument("--dry-run", action="store_true", help="count the sheet rows, send nothing")
+    p = sub.add_parser("gear", help="read gear from intervals.icu, for the dashboard")
     p.set_defaults(func=cmd_gear)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
