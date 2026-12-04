@@ -396,11 +396,21 @@ ICU_PLAN = [  # (day offset from 2026-11-24, name, description, minutes, load, I
 ]
 
 
+ICU_HEALTH = {  # (category, first day, last day inclusive)
+    "i900002": [("SICK", date(2026, 10, 12), date(2026, 10, 16))],
+    "i900003": [("INJURED", date(2026, 11, 27), date(2026, 12, 5))],  # active on FIXTURE_AS_OF
+}
+ICU_WEIGHT = {"i900001": 68.0, "i900002": 74.0, "i900003": 61.0}
+
+
 def make_intervals(rng: random.Random) -> None:
+    # Phase 8 fields come from their own generator so earlier values stay identical.
+    rng8 = random.Random(SEED + 5)
     out = ROOT / "intervals"
     profiles = []
     eid = 70000
     for aid, name, first, kind in ICU_ATHLETES:
+        messages = []
         profiles.append({"id": aid, "name": name, "timezone": "Europe/Brussels"})
         hrv0, rhr0 = rng.uniform(55, 90), rng.uniform(44, 54)
         ctl = atl = 35.0 if kind != "new" else 20.0
@@ -417,16 +427,51 @@ def make_intervals(rng: random.Random) -> None:
             if kind == "overreached" and d >= date(2026, 11, 14):
                 minutes, load = minutes + 60, round((minutes + 60) * 1.0)
             if minutes and d < END:
+                ride = minutes > 45
+                tired = kind == "overreached" and d in ICU_OVERREACH
+                kj = round(minutes * 60 * rng8.uniform(150, 210)) if ride else None
                 acts.append(
                     {
                         "id": f"a{eid}",
                         "start_date_local": f"{d}T09:00:00",
-                        "type": "Ride" if minutes > 45 else "Run",
+                        "type": "Ride" if ride else "Run",
+                        "name": "Endurance ride" if ride else "Easy run",
                         "moving_time": minutes * 60,
                         "icu_training_load": load,
                         "paired_event_id": None,
+                        "icu_joules": kj,
+                        "calories": round((kj or minutes * 60 * 160) / 1000 * 1.05),
+                        "carbs_used": round(minutes * rng8.uniform(0.9, 1.3)) if ride else None,
+                        "carbs_ingested": round(minutes / 60 * rng8.uniform(50, 80))
+                        if ride and kind == "steady"
+                        else None,
+                        "feel": rng8.choice([4, 5]) if tired else rng8.choice([2, 2, 3, 3, 3]),
+                        "icu_rpe": rng8.randint(8, 9) if tired else rng8.randint(3, 6),
                     }
                 )
+                if tired and d >= date(2026, 11, 27):
+                    messages.append(
+                        {
+                            "id": eid * 10,
+                            "athlete_id": aid,
+                            "name": name,
+                            "created": f"{d}T12:30:00Z",
+                            "type": "TEXT",
+                            "content": "Legs empty again, could not hold the power.",
+                            "activity_id": f"a{eid}",
+                        }
+                    )
+                    messages.append(
+                        {
+                            "id": eid * 10 + 1,
+                            "athlete_id": "i999",
+                            "name": "Coach",
+                            "created": f"{d}T18:00:00Z",
+                            "type": "TEXT",
+                            "content": "Noted. Keep tomorrow easy, we talk tonight.",
+                            "activity_id": f"a{eid}",
+                        }
+                    )
                 eid += 1
             ctl += (load - ctl) / 42
             atl += (load - atl) / 7
@@ -449,6 +494,28 @@ def make_intervals(rng: random.Random) -> None:
                 "readiness": round(rng.uniform(40, 95)),
                 "updated": f"{d}T07:{rng.randint(0, 59):02d}:00Z",
             }
+            # nutrition log: Rider A most days, Rider B some days, Rider C never
+            logs = {"steady": 0.85, "overreached": 0.5, "new": 0.0}[kind]
+            if d < END and rng8.random() < logs:
+                weight = ICU_WEIGHT[aid]
+                gkg = (
+                    rng8.uniform(3.0, 4.0)
+                    if kind == "overreached" and d in ICU_OVERREACH
+                    else rng8.uniform(5.5, 8.0)
+                )
+                carbs = round(gkg * weight)
+                protein = round(rng8.uniform(1.6, 2.0) * weight)
+                fat = round(rng8.uniform(60, 90))
+                rec.update(
+                    kcalConsumed=4 * carbs + 4 * protein + 9 * fat,
+                    carbohydrates=carbs,
+                    protein=protein,
+                    fatTotal=fat,
+                )
+            if d.weekday() == 0 and kind != "new":
+                rec["weight"] = round(ICU_WEIGHT[aid] + rng8.uniform(-0.6, 0.6), 1)
+            if kind == "overreached" and d in {date(2026, 11, 28), date(2026, 11, 29)}:
+                rec["comments"] = "Slept badly, legs heavy. Work stress this week."
             if kind == "steady" and d == ICU_PENDING_DAY:
                 for k in ("hrv", "restingHR", "sleepSecs", "sleepScore", "readiness"):
                     del rec[k]
@@ -475,7 +542,26 @@ def make_intervals(rng: random.Random) -> None:
                 ev["for_week"] = True
             events.append(ev)
             eid += 1
-        for kind_name, data in (("wellness", wellness), ("activities", acts), ("events", events)):
+        health = []
+        for cat, lo, hi in ICU_HEALTH.get(aid, []):
+            health.append(
+                {
+                    "id": eid,
+                    "category": cat,
+                    "start_date_local": f"{lo}T00:00:00",
+                    "end_date_local": f"{hi + timedelta(days=1)}T00:00:00",  # exclusive
+                    "name": "Flu" if cat == "SICK" else "Knee pain",
+                    "description": "Fever, 3 days off" if cat == "SICK" else "Patellar tendon",
+                }
+            )
+            eid += 1
+        for kind_name, data in (
+            ("wellness", wellness),
+            ("activities", acts),
+            ("events", events),
+            ("health", health),
+            ("messages", messages),
+        ):
             (out / f"{kind_name}_{aid}.json").write_text(json.dumps(data, indent=1) + "\n")
     (out / "profiles.json").write_text(json.dumps(profiles, indent=1) + "\n")
 

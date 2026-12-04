@@ -41,8 +41,10 @@ def icu():
         f.add_athlete(p["id"], p["name"])
         f.wellness[p["id"]] = fixture_json(f"wellness_{p['id']}.json")
         f.activities[p["id"]] = fixture_json(f"activities_{p['id']}.json")
-        for ev in fixture_json(f"events_{p['id']}.json"):
+        for ev in fixture_json(f"events_{p['id']}.json") + fixture_json(f"health_{p['id']}.json"):
             f.calendars[p["id"]][ev["id"]] = ev
+        for m in fixture_json(f"messages_{p['id']}.json"):
+            f.messages.setdefault(m["activity_id"], []).append(m)
     return f
 
 

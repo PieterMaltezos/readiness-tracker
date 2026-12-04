@@ -168,6 +168,8 @@ class MorningJob:
                 if athlete.recovery_source is not RecoverySourceKind.INTERVALS:
                     icu_load.sync_wellness()
                 icu_load.sync_activities()
+                icu_load.sync_messages()
+                icu_load.sync_health()
             except Exception as exc:
                 run.errors.append(f"intervals.icu load sync: {exc}")
 

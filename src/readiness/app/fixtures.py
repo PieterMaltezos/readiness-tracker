@@ -47,6 +47,10 @@ def _load_intervals(db: Database, athlete: Athlete) -> None:
     db.upsert("intervals_wellness", [icu.parse_wellness(aid, w) for w in wellness])
     acts = json.loads((d / f"activities_{icu_id}.json").read_text())
     db.upsert("intervals_activity", [icu.parse_activity(aid, a) for a in acts])
+    msgs = json.loads((d / f"messages_{icu_id}.json").read_text())
+    db.upsert("intervals_message", [icu.parse_message(aid, icu_id, m) for m in msgs])
+    health = json.loads((d / f"health_{icu_id}.json").read_text())
+    db.upsert("intervals_health", [icu.parse_health(aid, e) for e in health])
     evs = json.loads((d / f"events_{icu_id}.json").read_text())
     events = [icu.parse_event(e) for e in evs if not e.get("for_week")]
     now = datetime(2026, 11, 29, 6, tzinfo=UTC)

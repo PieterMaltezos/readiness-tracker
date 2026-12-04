@@ -194,6 +194,45 @@ CREATE TABLE IF NOT EXISTS intervals_activity (
     PRIMARY KEY (athlete_id, activity_id)
 );
 
+-- Columns added in phase 8 (nutrition, subjective data). NULL means not entered.
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS kcal_consumed DOUBLE;
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS carbs_g DOUBLE;
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS protein_g DOUBLE;
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS fat_g DOUBLE;
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS weight_kg DOUBLE;
+ALTER TABLE intervals_wellness ADD COLUMN IF NOT EXISTS comments VARCHAR;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS name VARCHAR;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS work_kj DOUBLE;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS kcal DOUBLE;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS carbs_used_g DOUBLE;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS carbs_ingested_g DOUBLE;
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS feel INTEGER;   -- 1 strong .. 5 weak
+ALTER TABLE intervals_activity ADD COLUMN IF NOT EXISTS rpe INTEGER;    -- 1 .. 10
+
+-- Comments on activities (athlete and coach), from intervals.icu.
+CREATE TABLE IF NOT EXISTS intervals_message (
+    athlete_id   VARCHAR NOT NULL,
+    message_id   BIGINT  NOT NULL,
+    activity_id  VARCHAR NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL,
+    author       VARCHAR,
+    by_athlete   BOOLEAN NOT NULL,
+    content      VARCHAR NOT NULL,
+    PRIMARY KEY (athlete_id, message_id)
+);
+
+-- Sick and injured periods from the intervals.icu calendar.
+CREATE TABLE IF NOT EXISTS intervals_health (
+    athlete_id  VARCHAR NOT NULL,
+    event_id    BIGINT  NOT NULL,
+    category    VARCHAR NOT NULL,           -- SICK | INJURED
+    start_date  DATE    NOT NULL,
+    end_date    DATE,                       -- inclusive; NULL means open
+    name        VARCHAR,
+    description VARCHAR,
+    PRIMARY KEY (athlete_id, event_id)
+);
+
 -- One row per athlete and wake-up date: the main (non-nap) sleep ending on that
 -- local date, joined to its recovery. If two main sleeps end on one date, the
 -- later one wins.

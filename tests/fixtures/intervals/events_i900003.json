@@ -1,6 +1,6 @@
 [
  {
-  "id": 70185,
+  "id": 70186,
   "start_date_local": "2026-11-24T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -11,7 +11,7 @@
   "icu_intensity": 68
  },
  {
-  "id": 70186,
+  "id": 70187,
   "start_date_local": "2026-11-25T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -22,7 +22,7 @@
   "icu_intensity": 88
  },
  {
-  "id": 70187,
+  "id": 70188,
   "start_date_local": "2026-11-26T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -33,7 +33,7 @@
   "icu_intensity": 55
  },
  {
-  "id": 70188,
+  "id": 70189,
   "start_date_local": "2026-11-27T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -44,7 +44,7 @@
   "icu_intensity": 85
  },
  {
-  "id": 70189,
+  "id": 70190,
   "start_date_local": "2026-11-28T00:00:00",
   "category": "WORKOUT",
   "type": "Run",
@@ -55,7 +55,7 @@
   "icu_intensity": null
  },
  {
-  "id": 70190,
+  "id": 70191,
   "start_date_local": "2026-11-29T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -66,7 +66,7 @@
   "icu_intensity": 70
  },
  {
-  "id": 70191,
+  "id": 70192,
   "start_date_local": "2026-11-30T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -77,7 +77,7 @@
   "icu_intensity": null
  },
  {
-  "id": 70192,
+  "id": 70193,
   "start_date_local": "2026-12-01T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -88,7 +88,7 @@
   "icu_intensity": 89
  },
  {
-  "id": 70193,
+  "id": 70194,
   "start_date_local": "2026-12-02T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -99,7 +99,7 @@
   "icu_intensity": 65
  },
  {
-  "id": 70194,
+  "id": 70195,
   "start_date_local": "2026-12-03T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -110,7 +110,7 @@
   "icu_intensity": 68
  },
  {
-  "id": 70195,
+  "id": 70196,
   "start_date_local": "2026-12-04T00:00:00",
   "category": "WORKOUT",
   "type": "WeightTraining",
@@ -121,7 +121,7 @@
   "icu_intensity": null
  },
  {
-  "id": 70196,
+  "id": 70197,
   "start_date_local": "2026-12-05T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -132,7 +132,7 @@
   "icu_intensity": 75
  },
  {
-  "id": 70197,
+  "id": 70198,
   "start_date_local": "2026-12-06T00:00:00",
   "category": "RACE_B",
   "type": "Ride",
@@ -143,7 +143,7 @@
   "icu_intensity": null
  },
  {
-  "id": 70198,
+  "id": 70199,
   "start_date_local": "2026-12-08T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",
@@ -155,7 +155,7 @@
   "for_week": true
  },
  {
-  "id": 70199,
+  "id": 70200,
   "start_date_local": "2026-12-10T00:00:00",
   "category": "WORKOUT",
   "type": "Ride",

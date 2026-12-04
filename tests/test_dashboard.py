@@ -71,14 +71,21 @@ def test_team_page_renders_headless(monkeypatch, repo):
     assert not at.exception, at.exception
     assert at.title[0].value.startswith("Team")
     table = at.dataframe[0].value
-    assert list(table["Athlete"]) == ["Me", "Rider B", "Rider C", "Rider A"]
+    assert [
+        a.split()[0] + " " + a.split()[1] if a.startswith("Rider") else a for a in table["Athlete"]
+    ] == ["Me", "Rider B", "Rider C", "Rider A"]
     assert table["Status"].iloc[0].endswith("Talk to coach")
     assert "high risk" in table.loc[table["Athlete"] == "Rider B", "Form"].iloc[0]
     # choosing an athlete opens their page
     at.selectbox[0].set_value("Rider B").run()
     assert not at.exception, at.exception
     assert any("Training load" in h.value for h in at.subheader)
-    assert at.query_params["athlete"] in ("rider_b", ["rider_b"])
+    assert any("What the athlete says" in h.value for h in at.subheader)
+    assert any("Energy balance" in h.value for h in at.subheader)
+    at.selectbox[0].set_value("Rider C").run()
+    assert not at.exception, at.exception
+    assert any("Injured" in w.value for w in at.warning)
+    assert at.query_params["athlete"] in ("rider_c", ["rider_c"])
 
 
 def test_athlete_page_renders_headless_with_fixtures(monkeypatch, repo):

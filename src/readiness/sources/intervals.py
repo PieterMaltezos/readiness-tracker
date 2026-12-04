@@ -42,8 +42,23 @@ log = logging.getLogger(__name__)
 
 API = "https://intervals.icu/api/v1"
 SOURCE = "intervals"
-WELLNESS_FIELDS = "id,hrv,restingHR,sleepSecs,sleepScore,readiness,ctl,atl,rampRate,updated"
-ACTIVITY_FIELDS = "id,start_date_local,type,moving_time,icu_training_load,paired_event_id"
+WELLNESS_FIELDS = (
+    "id,hrv,restingHR,sleepSecs,sleepScore,readiness,ctl,atl,rampRate,updated,"
+    "kcalConsumed,carbohydrates,protein,fatTotal,weight,comments"
+)
+ACTIVITY_FIELDS = (
+    "id,start_date_local,type,name,moving_time,icu_training_load,paired_event_id,"
+    "icu_joules,calories,carbs_used,carbs_ingested,feel,icu_rpe"
+)
+HEALTH_CATEGORIES = "SICK,INJURED"
+HEALTH_BACK_DAYS = 365
+HEALTH_AHEAD_DAYS = 60
+MESSAGE_DAYS = 14  # comments are read for activities of the last two weeks
+# Bump when WELLNESS_FIELDS or ACTIVITY_FIELDS grow: the next sync then reloads the
+# whole backfill window, so older rows get the new fields too.
+FIELDS_VERSION = 2
+WELLNESS_STATE = f"wellness.v{FIELDS_VERSION}"
+ACTIVITY_STATE = f"activities.v{FIELDS_VERSION}"
 PLAN_CATEGORIES = "WORKOUT,RACE_A,RACE_B,RACE_C"
 PLAN_BACK_DAYS = 5
 PLAN_AHEAD_DAYS = 14
@@ -134,6 +149,12 @@ def parse_wellness(athlete_id: str, rec: dict) -> dict:
         "ctl": num("ctl"),
         "atl": num("atl"),
         "ramp_rate": num("rampRate"),
+        "kcal_consumed": num("kcalConsumed"),
+        "carbs_g": num("carbohydrates"),
+        "protein_g": num("protein"),
+        "fat_g": num("fatTotal"),
+        "weight_kg": num("weight"),
+        "comments": (rec.get("comments") or "").strip() or None,
         "updated_at": datetime.fromisoformat(updated.replace("Z", "+00:00")) if updated else None,
     }
 
@@ -142,6 +163,15 @@ def parse_activity(athlete_id: str, a: dict) -> dict:
     secs = a.get("moving_time")
     load = a.get("icu_training_load")
     paired = a.get("paired_event_id")
+
+    def num(key: str, scale: float = 1.0) -> float | None:
+        v = a.get(key)
+        return None if v is None else float(v) * scale
+
+    def small_int(key: str, hi: int) -> int | None:
+        v = a.get(key)
+        return int(v) if isinstance(v, int | float) and 1 <= v <= hi else None
+
     return {
         "athlete_id": athlete_id,
         "activity_id": str(a["id"]),
@@ -150,6 +180,46 @@ def parse_activity(athlete_id: str, a: dict) -> dict:
         "moving_min": None if secs is None else secs / 60,
         "training_load": None if load is None else float(load),
         "paired_event_id": None if paired is None else int(paired),
+        "name": a.get("name"),
+        "work_kj": num("icu_joules", 1 / 1000),
+        "kcal": num("calories"),
+        "carbs_used_g": num("carbs_used"),
+        "carbs_ingested_g": num("carbs_ingested"),
+        "feel": small_int("feel", 5),
+        "rpe": small_int("icu_rpe", 10),
+    }
+
+
+def parse_message(athlete_id: str, intervals_id: str, m: dict) -> dict | None:
+    content = (m.get("content") or "").strip()
+    if m.get("deleted") or not content:
+        return None
+    return {
+        "athlete_id": athlete_id,
+        "message_id": int(m["id"]),
+        "activity_id": str(m["activity_id"]),
+        "created_at": datetime.fromisoformat(m["created"].replace("Z", "+00:00")),
+        "author": m.get("name"),
+        "by_athlete": m.get("athlete_id") == intervals_id,
+        "content": content,
+    }
+
+
+def parse_health(athlete_id: str, ev: dict) -> dict:
+    end = ev.get("end_date_local")
+    start = date.fromisoformat(ev["start_date_local"][:10])
+    end_d = date.fromisoformat(end[:10]) if end else None
+    # intervals.icu stores multi-day events with an exclusive end at midnight
+    if end_d is not None and end_d > start and end[10:].strip("T0:") == "":
+        end_d -= timedelta(days=1)
+    return {
+        "athlete_id": athlete_id,
+        "event_id": int(ev["id"]),
+        "category": ev["category"],
+        "start_date": start,
+        "end_date": end_d,
+        "name": ev.get("name"),
+        "description": (ev.get("description") or "").strip() or None,
     }
 
 
@@ -213,7 +283,7 @@ class IntervalsIngest:
         """First run loads backfill_days; later runs re-read overlap_days so values
         that arrive late (a watch synced at noon) replace the earlier ones."""
         today = self._today()
-        last = self.db.last_sync(self.athlete_id, SOURCE, "wellness")
+        last = self.db.last_sync(self.athlete_id, SOURCE, WELLNESS_STATE)
         if last is None:
             oldest = today - timedelta(days=backfill_days)
         else:
@@ -227,13 +297,13 @@ class IntervalsIngest:
         )
         self.db.append_raw(self.athlete_id, SOURCE, "wellness", recs)
         self.db.upsert("intervals_wellness", [parse_wellness(self.athlete_id, r) for r in recs])
-        self.db.set_sync_state(self.athlete_id, SOURCE, "wellness", self.now())
+        self.db.set_sync_state(self.athlete_id, SOURCE, WELLNESS_STATE, self.now())
         return len(recs)
 
     def sync_activities(self, backfill_days: int = 120, overlap_days: int = 7) -> int:
         """Completed activities: hours and training load per day."""
         today = self._today()
-        last = self.db.last_sync(self.athlete_id, SOURCE, "activities")
+        last = self.db.last_sync(self.athlete_id, SOURCE, ACTIVITY_STATE)
         if last is None:
             oldest = today - timedelta(days=backfill_days)
         else:
@@ -253,7 +323,49 @@ class IntervalsIngest:
             [self.athlete_id, oldest, today],
         )
         self.db.upsert("intervals_activity", rows)
-        self.db.set_sync_state(self.athlete_id, SOURCE, "activities", self.now())
+        self.db.set_sync_state(self.athlete_id, SOURCE, ACTIVITY_STATE, self.now())
+        return len(rows)
+
+    def sync_messages(self, days: int = MESSAGE_DAYS) -> int:
+        """Comments on the athlete's recent activities (one call per activity)."""
+        since = self._today() - timedelta(days=days)
+        acts = self.db.query(
+            "SELECT activity_id FROM intervals_activity WHERE athlete_id = ? AND date >= ?",
+            [self.athlete_id, since],
+        )
+        rows = []
+        for a in acts:
+            msgs = self.api.get(f"/activity/{a['activity_id']}/messages", "read comments")
+            rows += [
+                row for m in msgs if (row := parse_message(self.athlete_id, self.intervals_id, m))
+            ]
+            self.db.con.execute(
+                "DELETE FROM intervals_message WHERE athlete_id = ? AND activity_id = ?",
+                [self.athlete_id, a["activity_id"]],
+            )
+        self.db.upsert("intervals_message", rows)
+        return len(rows)
+
+    def sync_health(self) -> int:
+        """Sick and injured periods: the calendar is complete for the window, so the
+        window is replaced as a whole (a deleted entry disappears here too)."""
+        today = self._today()
+        lo = today - timedelta(days=HEALTH_BACK_DAYS)
+        hi = today + timedelta(days=HEALTH_AHEAD_DAYS)
+        evs = self.api.get(
+            f"/athlete/{self.intervals_id}/events",
+            "read sick and injured days",
+            oldest=lo.isoformat(),
+            newest=hi.isoformat(),
+            category=HEALTH_CATEGORIES,
+        )
+        self.db.append_raw(self.athlete_id, SOURCE, "health", evs)
+        self.db.con.execute(
+            "DELETE FROM intervals_health WHERE athlete_id = ? AND start_date BETWEEN ? AND ?",
+            [self.athlete_id, lo, hi],
+        )
+        rows = [parse_health(self.athlete_id, e) for e in evs if e.get("start_date_local")]
+        self.db.upsert("intervals_health", rows)
         return len(rows)
 
     def sync_plan(self) -> SyncResult:

@@ -6,10 +6,17 @@ A morning dashboard for a coach and their athletes. For every athlete it answers
    baseline.
 2. **What is planned?** Today's sessions and the week ahead.
 3. **How much have they been training?** Fitness, fatigue, form, hours and load.
-4. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
+4. **How are they doing in their own words?** Comments, session feel and RPE,
+   sick and injured periods, and what they eat against what they burn.
+5. **Is anything worth flagging?** A status (`go`, `caution`, `talk to coach` or
    `insufficient data`) with the reasons behind it.
 
 The team page shows everyone at once, with the athletes to look at first on top.
+
+The design follows the Uno-X Mobility Team Hub (Blue Cat Technical, presented at
+Science & Cycling 2024): intervals.icu as the hub for wellness, plans and athlete
+input, with a daily rider status on top. This tool covers the parts that fit a
+small coaching group; see the build status for what is done and what is next.
 
 Nutrition is left out of version 1: Hexis has no API and already handles fuelling.
 The code keeps a `NutritionSource` interface so it can be added later, for
@@ -55,6 +62,12 @@ Athletes come in two ways:
   grey zone, optimal, high risk), hours and load of the last 7 days against the 4
   weeks before, and what is planned for the next 7 days. It is context: it does
   not change the status.
+- **Athlete monitoring** (intervals.icu): wellness comments and comments on
+  activities (the athlete's and yours), feel (strong to weak) and RPE per session,
+  sick and injured periods from the calendar, and energy balance: calories and
+  carbs the athlete logs in the wellness entry against calories burned in
+  training, with carbs in g/kg from their latest weight. A day without an entry
+  stays empty, never zero. Like training load, this is context for the status.
 - **Planned sessions** get an intensity estimate (easy, moderate, hard, unknown)
   from the coach's title: race markers, the highest training zone (Z4 and up is
   hard), % targets, then English and Dutch keywords. Heat sessions carry a
@@ -74,6 +87,11 @@ Athletes come in two ways:
 | 5 | Nutrition | skipped for version 1 (Hexis has no API) |
 | 6 | Morning job, intervals.icu note, local daily schedule | done, verified live; 7-day unattended run pending |
 | 7 | Athletes through intervals.icu, training load, team dashboard | done, verified on real data |
+| 8 | Athlete comments, sick and injured log, energy balance | done, verified on real data |
+| 9 | Weekly coach rating (red, amber, green) | next |
+| 10 | Power profile (CP, W′, power-duration) | planned |
+| 11 | Season calendar with race readiness | planned |
+| 12 | Weekly coach report | planned |
 
 ## Setup
 

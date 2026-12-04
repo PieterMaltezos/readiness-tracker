@@ -9,6 +9,16 @@ from datetime import date, timedelta
 from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
 from readiness.model.load import LoadSummary, load_summary
+from readiness.model.monitor import (
+    Comment,
+    EnergySummary,
+    HealthCase,
+    SessionFeel,
+    comments,
+    energy,
+    health_cases,
+    session_feels,
+)
 from readiness.model.rules import Level, Readiness, Status, evaluate
 from readiness.sources import registry
 from readiness.sources.base import PlannedSession, RecoveryDay
@@ -17,6 +27,8 @@ from readiness.storage.db import Database
 TREND_DAYS = 56  # 8 weeks
 AHEAD_DAYS = 7
 TEAM_DAYS = 28  # status history shown per athlete on the team page
+RECENT_DAYS = 7  # comments and session feel on the team page
+FEED_DAYS = 14  # comments and session feel on the athlete page
 
 
 @dataclass
@@ -44,6 +56,14 @@ class DashboardData:
     upcoming: list[PlannedSession]  # the next AHEAD_DAYS days after today
     trends: list[TrendPoint] = field(default_factory=list)
     load: LoadSummary | None = None
+    comments: list[Comment] = field(default_factory=list)
+    feels: list[SessionFeel] = field(default_factory=list)
+    health: list[HealthCase] = field(default_factory=list)
+    energy: EnergySummary | None = None
+
+    @property
+    def active_health(self) -> list[HealthCase]:
+        return [h for h in self.health if h.active(self.as_of)]
 
 
 def _round(v: float | None, n: int = 1) -> float | None:
@@ -110,6 +130,10 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         upcoming=upcoming,
         trends=trends,
         load=load_summary(db, athlete.id, as_of, upcoming, n_days=TREND_DAYS),
+        comments=comments(db, athlete.id, as_of - timedelta(days=FEED_DAYS - 1), as_of),
+        feels=session_feels(db, athlete.id, as_of - timedelta(days=FEED_DAYS - 1), as_of),
+        health=health_cases(db, athlete.id, as_of),
+        energy=energy(db, athlete.id, as_of, n_days=TREND_DAYS),
     )
 
 
@@ -121,6 +145,11 @@ class TeamRow:
     history: list[tuple[date, str]]  # (date, status) for the last TEAM_DAYS days
     latest_data: date | None  # last day with scored recovery
     load: LoadSummary
+    health: list[HealthCase] = field(default_factory=list)  # active today
+    comments_7d: int = 0
+    rough_sessions_7d: int = 0
+    feel_sessions_7d: int = 0
+    energy: EnergySummary | None = None
 
     @property
     def flags(self) -> list[str]:
@@ -157,6 +186,8 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
             for dt in (as_of - timedelta(days=i) for i in range(TEAM_DAYS - 1, -1, -1))
         ]
         scored = [d.date for d in days if d.scored]
+        week = as_of - timedelta(days=RECENT_DAYS - 1)
+        feels = session_feels(db, a.id, week, as_of)
         upcoming = registry.planned(
             db, a, as_of + timedelta(days=1), as_of + timedelta(days=AHEAD_DAYS)
         )
@@ -168,6 +199,11 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
                 history=history,
                 latest_data=max(scored) if scored else None,
                 load=load_summary(db, a.id, as_of, upcoming, n_days=TEAM_DAYS),
+                health=[h for h in health_cases(db, a.id, as_of) if h.active(as_of)],
+                comments_7d=len(comments(db, a.id, week, as_of)),
+                rough_sessions_7d=sum(f.rough for f in feels),
+                feel_sessions_7d=len(feels),
+                energy=energy(db, a.id, as_of, n_days=RECENT_DAYS + 1),
             )
         )
     rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))

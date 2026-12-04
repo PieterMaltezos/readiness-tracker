@@ -10,6 +10,7 @@ import httpx
 
 OWN_ID = "i999"
 _PATH = re.compile(r"^/api/v1/athlete/(i\d+)(?:/([a-z-]+)(?:/(\d+))?)?$")
+_MESSAGES = re.compile(r"^/api/v1/activity/([^/]+)/messages$")
 
 
 class FakeIntervals:
@@ -19,6 +20,7 @@ class FakeIntervals:
         self.events = self.calendars[OWN_ID]  # the key owner's own calendar
         self.wellness: dict[str, list[dict]] = {}
         self.activities: dict[str, list[dict]] = {}
+        self.messages: dict[str, list[dict]] = {}  # by activity id
         self.profiles: dict[str, dict] = {OWN_ID: {"id": OWN_ID, "name": "Coach"}}
         self.next_id = 1000
         self.calls: list[tuple[str, str]] = []
@@ -47,6 +49,9 @@ class FakeIntervals:
         auth = request.headers.get("authorization", "")
         if auth != "Basic " + base64.b64encode(f"API_KEY:{self.key}".encode()).decode():
             return httpx.Response(401)
+        mm = _MESSAGES.match(request.url.path)
+        if mm and request.method == "GET":
+            return httpx.Response(200, json=self.messages.get(mm[1], []))
         m = _PATH.match(request.url.path)
         if not m:
             return httpx.Response(404)

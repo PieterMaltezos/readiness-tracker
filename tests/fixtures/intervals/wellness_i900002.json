@@ -9,7 +9,11 @@
   "sleepSecs": 26354,
   "sleepScore": 82,
   "readiness": 90,
-  "updated": "2026-09-01T07:47:00Z"
+  "updated": "2026-09-01T07:47:00Z",
+  "kcalConsumed": 3081,
+  "carbohydrates": 465,
+  "protein": 132,
+  "fatTotal": 77
  },
  {
   "id": "2026-09-02",
@@ -45,7 +49,11 @@
   "sleepSecs": 27495,
   "sleepScore": 73,
   "readiness": 72,
-  "updated": "2026-09-04T07:59:00Z"
+  "updated": "2026-09-04T07:59:00Z",
+  "kcalConsumed": 3141,
+  "carbohydrates": 483,
+  "protein": 129,
+  "fatTotal": 77
  },
  {
   "id": "2026-09-05",
@@ -81,7 +89,12 @@
   "sleepSecs": 25548,
   "sleepScore": 93,
   "readiness": 76,
-  "updated": "2026-09-07T07:26:00Z"
+  "updated": "2026-09-07T07:26:00Z",
+  "kcalConsumed": 2948,
+  "carbohydrates": 440,
+  "protein": 126,
+  "fatTotal": 76,
+  "weight": 73.5
  },
  {
   "id": "2026-09-08",
@@ -93,7 +106,11 @@
   "sleepSecs": 27132,
   "sleepScore": 91,
   "readiness": 43,
-  "updated": "2026-09-08T07:27:00Z"
+  "updated": "2026-09-08T07:27:00Z",
+  "kcalConsumed": 2993,
+  "carbohydrates": 431,
+  "protein": 144,
+  "fatTotal": 77
  },
  {
   "id": "2026-09-09",
@@ -117,7 +134,11 @@
   "sleepSecs": 28294,
   "sleepScore": 74,
   "readiness": 49,
-  "updated": "2026-09-10T07:09:00Z"
+  "updated": "2026-09-10T07:09:00Z",
+  "kcalConsumed": 2822,
+  "carbohydrates": 419,
+  "protein": 147,
+  "fatTotal": 62
  },
  {
   "id": "2026-09-11",
@@ -129,7 +150,11 @@
   "sleepSecs": 23672,
   "sleepScore": 79,
   "readiness": 48,
-  "updated": "2026-09-11T07:53:00Z"
+  "updated": "2026-09-11T07:53:00Z",
+  "kcalConsumed": 3327,
+  "carbohydrates": 535,
+  "protein": 119,
+  "fatTotal": 79
  },
  {
   "id": "2026-09-12",
@@ -153,7 +178,11 @@
   "sleepSecs": 28720,
   "sleepScore": 83,
   "readiness": 81,
-  "updated": "2026-09-13T07:42:00Z"
+  "updated": "2026-09-13T07:42:00Z",
+  "kcalConsumed": 3432,
+  "carbohydrates": 546,
+  "protein": 132,
+  "fatTotal": 80
  },
  {
   "id": "2026-09-14",
@@ -165,7 +194,12 @@
   "sleepSecs": 31068,
   "sleepScore": 71,
   "readiness": 88,
-  "updated": "2026-09-14T07:58:00Z"
+  "updated": "2026-09-14T07:58:00Z",
+  "kcalConsumed": 3053,
+  "carbohydrates": 485,
+  "protein": 123,
+  "fatTotal": 69,
+  "weight": 73.9
  },
  {
   "id": "2026-09-15",
@@ -177,7 +211,11 @@
   "sleepSecs": 28916,
   "sleepScore": 65,
   "readiness": 42,
-  "updated": "2026-09-15T07:23:00Z"
+  "updated": "2026-09-15T07:23:00Z",
+  "kcalConsumed": 3150,
+  "carbohydrates": 477,
+  "protein": 126,
+  "fatTotal": 82
  },
  {
   "id": "2026-09-16",
@@ -201,7 +239,11 @@
   "sleepSecs": 25383,
   "sleepScore": 70,
   "readiness": 86,
-  "updated": "2026-09-17T07:18:00Z"
+  "updated": "2026-09-17T07:18:00Z",
+  "kcalConsumed": 3417,
+  "carbohydrates": 526,
+  "protein": 128,
+  "fatTotal": 89
  },
  {
   "id": "2026-09-18",
@@ -213,7 +255,11 @@
   "sleepSecs": 26654,
   "sleepScore": 92,
   "readiness": 55,
-  "updated": "2026-09-18T07:14:00Z"
+  "updated": "2026-09-18T07:14:00Z",
+  "kcalConsumed": 3403,
+  "carbohydrates": 540,
+  "protein": 124,
+  "fatTotal": 83
  },
  {
   "id": "2026-09-19",
@@ -249,7 +295,12 @@
   "sleepSecs": 26560,
   "sleepScore": 69,
   "readiness": 64,
-  "updated": "2026-09-21T07:18:00Z"
+  "updated": "2026-09-21T07:18:00Z",
+  "kcalConsumed": 3117,
+  "carbohydrates": 465,
+  "protein": 123,
+  "fatTotal": 85,
+  "weight": 74.0
  },
  {
   "id": "2026-09-22",
@@ -273,7 +324,11 @@
   "sleepSecs": 25977,
   "sleepScore": 72,
   "readiness": 77,
-  "updated": "2026-09-23T07:15:00Z"
+  "updated": "2026-09-23T07:15:00Z",
+  "kcalConsumed": 3658,
+  "carbohydrates": 579,
+  "protein": 142,
+  "fatTotal": 86
  },
  {
   "id": "2026-09-24",
@@ -321,7 +376,11 @@
   "sleepSecs": 26213,
   "sleepScore": 67,
   "readiness": 89,
-  "updated": "2026-09-27T07:57:00Z"
+  "updated": "2026-09-27T07:57:00Z",
+  "kcalConsumed": 3132,
+  "carbohydrates": 487,
+  "protein": 134,
+  "fatTotal": 72
  },
  {
   "id": "2026-09-28",
@@ -333,7 +392,12 @@
   "sleepSecs": 25372,
   "sleepScore": 90,
   "readiness": 69,
-  "updated": "2026-09-28T07:41:00Z"
+  "updated": "2026-09-28T07:41:00Z",
+  "kcalConsumed": 3072,
+  "carbohydrates": 448,
+  "protein": 140,
+  "fatTotal": 80,
+  "weight": 74.0
  },
  {
   "id": "2026-09-29",
@@ -345,7 +409,11 @@
   "sleepSecs": 30294,
   "sleepScore": 94,
   "readiness": 63,
-  "updated": "2026-09-29T07:32:00Z"
+  "updated": "2026-09-29T07:32:00Z",
+  "kcalConsumed": 3417,
+  "carbohydrates": 575,
+  "protein": 142,
+  "fatTotal": 61
  },
  {
   "id": "2026-09-30",
@@ -405,7 +473,11 @@
   "sleepSecs": 26348,
   "sleepScore": 67,
   "readiness": 77,
-  "updated": "2026-10-04T07:50:00Z"
+  "updated": "2026-10-04T07:50:00Z",
+  "kcalConsumed": 3201,
+  "carbohydrates": 482,
+  "protein": 127,
+  "fatTotal": 85
  },
  {
   "id": "2026-10-05",
@@ -417,7 +489,12 @@
   "sleepSecs": 27183,
   "sleepScore": 69,
   "readiness": 50,
-  "updated": "2026-10-05T07:26:00Z"
+  "updated": "2026-10-05T07:26:00Z",
+  "kcalConsumed": 3020,
+  "carbohydrates": 496,
+  "protein": 124,
+  "fatTotal": 60,
+  "weight": 74.1
  },
  {
   "id": "2026-10-06",
@@ -429,7 +506,11 @@
   "sleepSecs": 27537,
   "sleepScore": 92,
   "readiness": 53,
-  "updated": "2026-10-06T07:41:00Z"
+  "updated": "2026-10-06T07:41:00Z",
+  "kcalConsumed": 3216,
+  "carbohydrates": 484,
+  "protein": 140,
+  "fatTotal": 80
  },
  {
   "id": "2026-10-07",
@@ -489,7 +570,11 @@
   "sleepSecs": 25771,
   "sleepScore": 75,
   "readiness": 42,
-  "updated": "2026-10-11T07:57:00Z"
+  "updated": "2026-10-11T07:57:00Z",
+  "kcalConsumed": 2926,
+  "carbohydrates": 407,
+  "protein": 131,
+  "fatTotal": 86
  },
  {
   "id": "2026-10-12",
@@ -501,7 +586,12 @@
   "sleepSecs": 27901,
   "sleepScore": 92,
   "readiness": 67,
-  "updated": "2026-10-12T07:38:00Z"
+  "updated": "2026-10-12T07:38:00Z",
+  "kcalConsumed": 3459,
+  "carbohydrates": 577,
+  "protein": 137,
+  "fatTotal": 67,
+  "weight": 73.4
  },
  {
   "id": "2026-10-13",
@@ -513,7 +603,11 @@
   "sleepSecs": 26631,
   "sleepScore": 76,
   "readiness": 41,
-  "updated": "2026-10-13T07:47:00Z"
+  "updated": "2026-10-13T07:47:00Z",
+  "kcalConsumed": 3553,
+  "carbohydrates": 569,
+  "protein": 119,
+  "fatTotal": 89
  },
  {
   "id": "2026-10-14",
@@ -537,7 +631,11 @@
   "sleepSecs": 25728,
   "sleepScore": 65,
   "readiness": 43,
-  "updated": "2026-10-15T07:54:00Z"
+  "updated": "2026-10-15T07:54:00Z",
+  "kcalConsumed": 3013,
+  "carbohydrates": 473,
+  "protein": 143,
+  "fatTotal": 61
  },
  {
   "id": "2026-10-16",
@@ -549,7 +647,11 @@
   "sleepSecs": 31236,
   "sleepScore": 93,
   "readiness": 47,
-  "updated": "2026-10-16T07:43:00Z"
+  "updated": "2026-10-16T07:43:00Z",
+  "kcalConsumed": 2969,
+  "carbohydrates": 416,
+  "protein": 126,
+  "fatTotal": 89
  },
  {
   "id": "2026-10-17",
@@ -585,7 +687,12 @@
   "sleepSecs": 24501,
   "sleepScore": 89,
   "readiness": 55,
-  "updated": "2026-10-19T07:07:00Z"
+  "updated": "2026-10-19T07:07:00Z",
+  "kcalConsumed": 3445,
+  "carbohydrates": 553,
+  "protein": 126,
+  "fatTotal": 81,
+  "weight": 73.4
  },
  {
   "id": "2026-10-20",
@@ -597,7 +704,11 @@
   "sleepSecs": 28552,
   "sleepScore": 85,
   "readiness": 78,
-  "updated": "2026-10-20T07:09:00Z"
+  "updated": "2026-10-20T07:09:00Z",
+  "kcalConsumed": 3407,
+  "carbohydrates": 511,
+  "protein": 145,
+  "fatTotal": 87
  },
  {
   "id": "2026-10-21",
@@ -609,7 +720,11 @@
   "sleepSecs": 28402,
   "sleepScore": 80,
   "readiness": 89,
-  "updated": "2026-10-21T07:03:00Z"
+  "updated": "2026-10-21T07:03:00Z",
+  "kcalConsumed": 3128,
+  "carbohydrates": 490,
+  "protein": 139,
+  "fatTotal": 68
  },
  {
   "id": "2026-10-22",
@@ -621,7 +736,11 @@
   "sleepSecs": 27815,
   "sleepScore": 91,
   "readiness": 55,
-  "updated": "2026-10-22T07:44:00Z"
+  "updated": "2026-10-22T07:44:00Z",
+  "kcalConsumed": 3440,
+  "carbohydrates": 575,
+  "protein": 141,
+  "fatTotal": 64
  },
  {
   "id": "2026-10-23",
@@ -657,7 +776,11 @@
   "sleepSecs": 27445,
   "sleepScore": 92,
   "readiness": 71,
-  "updated": "2026-10-25T07:53:00Z"
+  "updated": "2026-10-25T07:53:00Z",
+  "kcalConsumed": 3042,
+  "carbohydrates": 449,
+  "protein": 136,
+  "fatTotal": 78
  },
  {
   "id": "2026-10-26",
@@ -669,7 +792,12 @@
   "sleepSecs": 28721,
   "sleepScore": 89,
   "readiness": 47,
-  "updated": "2026-10-26T07:32:00Z"
+  "updated": "2026-10-26T07:32:00Z",
+  "kcalConsumed": 3043,
+  "carbohydrates": 437,
+  "protein": 128,
+  "fatTotal": 87,
+  "weight": 74.1
  },
  {
   "id": "2026-10-27",
@@ -705,7 +833,11 @@
   "sleepSecs": 27738,
   "sleepScore": 92,
   "readiness": 87,
-  "updated": "2026-10-29T07:18:00Z"
+  "updated": "2026-10-29T07:18:00Z",
+  "kcalConsumed": 3537,
+  "carbohydrates": 577,
+  "protein": 143,
+  "fatTotal": 73
  },
  {
   "id": "2026-10-30",
@@ -717,7 +849,11 @@
   "sleepSecs": 27977,
   "sleepScore": 92,
   "readiness": 56,
-  "updated": "2026-10-30T07:08:00Z"
+  "updated": "2026-10-30T07:08:00Z",
+  "kcalConsumed": 3328,
+  "carbohydrates": 537,
+  "protein": 124,
+  "fatTotal": 76
  },
  {
   "id": "2026-10-31",
@@ -753,7 +889,8 @@
   "sleepSecs": 25423,
   "sleepScore": 70,
   "readiness": 40,
-  "updated": "2026-11-02T07:00:00Z"
+  "updated": "2026-11-02T07:00:00Z",
+  "weight": 74.2
  },
  {
   "id": "2026-11-03",
@@ -777,7 +914,11 @@
   "sleepSecs": 28424,
   "sleepScore": 78,
   "readiness": 70,
-  "updated": "2026-11-04T07:25:00Z"
+  "updated": "2026-11-04T07:25:00Z",
+  "kcalConsumed": 3599,
+  "carbohydrates": 572,
+  "protein": 132,
+  "fatTotal": 87
  },
  {
   "id": "2026-11-05",
@@ -789,7 +930,11 @@
   "sleepSecs": 26363,
   "sleepScore": 69,
   "readiness": 43,
-  "updated": "2026-11-05T07:54:00Z"
+  "updated": "2026-11-05T07:54:00Z",
+  "kcalConsumed": 3234,
+  "carbohydrates": 505,
+  "protein": 128,
+  "fatTotal": 78
  },
  {
   "id": "2026-11-06",
@@ -813,7 +958,11 @@
   "sleepSecs": 24844,
   "sleepScore": 67,
   "readiness": 40,
-  "updated": "2026-11-07T07:36:00Z"
+  "updated": "2026-11-07T07:36:00Z",
+  "kcalConsumed": 2806,
+  "carbohydrates": 414,
+  "protein": 121,
+  "fatTotal": 74
  },
  {
   "id": "2026-11-08",
@@ -825,7 +974,11 @@
   "sleepSecs": 27504,
   "sleepScore": 74,
   "readiness": 94,
-  "updated": "2026-11-08T07:36:00Z"
+  "updated": "2026-11-08T07:36:00Z",
+  "kcalConsumed": 3075,
+  "carbohydrates": 453,
+  "protein": 120,
+  "fatTotal": 87
  },
  {
   "id": "2026-11-09",
@@ -837,7 +990,12 @@
   "sleepSecs": 26336,
   "sleepScore": 93,
   "readiness": 90,
-  "updated": "2026-11-09T07:08:00Z"
+  "updated": "2026-11-09T07:08:00Z",
+  "kcalConsumed": 3329,
+  "carbohydrates": 545,
+  "protein": 141,
+  "fatTotal": 65,
+  "weight": 74.1
  },
  {
   "id": "2026-11-10",
@@ -861,7 +1019,11 @@
   "sleepSecs": 29291,
   "sleepScore": 76,
   "readiness": 79,
-  "updated": "2026-11-11T07:53:00Z"
+  "updated": "2026-11-11T07:53:00Z",
+  "kcalConsumed": 3013,
+  "carbohydrates": 438,
+  "protein": 142,
+  "fatTotal": 77
  },
  {
   "id": "2026-11-12",
@@ -885,7 +1047,11 @@
   "sleepSecs": 26028,
   "sleepScore": 92,
   "readiness": 56,
-  "updated": "2026-11-13T07:23:00Z"
+  "updated": "2026-11-13T07:23:00Z",
+  "kcalConsumed": 3000,
+  "carbohydrates": 461,
+  "protein": 136,
+  "fatTotal": 68
  },
  {
   "id": "2026-11-14",
@@ -897,7 +1063,11 @@
   "sleepSecs": 26773,
   "sleepScore": 91,
   "readiness": 61,
-  "updated": "2026-11-14T07:18:00Z"
+  "updated": "2026-11-14T07:18:00Z",
+  "kcalConsumed": 2796,
+  "carbohydrates": 410,
+  "protein": 127,
+  "fatTotal": 72
  },
  {
   "id": "2026-11-15",
@@ -921,7 +1091,8 @@
   "sleepSecs": 28237,
   "sleepScore": 81,
   "readiness": 54,
-  "updated": "2026-11-16T07:02:00Z"
+  "updated": "2026-11-16T07:02:00Z",
+  "weight": 74.4
  },
  {
   "id": "2026-11-17",
@@ -981,7 +1152,11 @@
   "sleepSecs": 29780,
   "sleepScore": 83,
   "readiness": 47,
-  "updated": "2026-11-21T07:38:00Z"
+  "updated": "2026-11-21T07:38:00Z",
+  "kcalConsumed": 3228,
+  "carbohydrates": 511,
+  "protein": 143,
+  "fatTotal": 68
  },
  {
   "id": "2026-11-22",
@@ -1005,7 +1180,12 @@
   "sleepSecs": 25513,
   "sleepScore": 88,
   "readiness": 44,
-  "updated": "2026-11-23T07:32:00Z"
+  "updated": "2026-11-23T07:32:00Z",
+  "kcalConsumed": 2791,
+  "carbohydrates": 429,
+  "protein": 127,
+  "fatTotal": 63,
+  "weight": 73.7
  },
  {
   "id": "2026-11-24",
@@ -1017,7 +1197,11 @@
   "sleepSecs": 28122,
   "sleepScore": 80,
   "readiness": 76,
-  "updated": "2026-11-24T07:23:00Z"
+  "updated": "2026-11-24T07:23:00Z",
+  "kcalConsumed": 3271,
+  "carbohydrates": 530,
+  "protein": 146,
+  "fatTotal": 63
  },
  {
   "id": "2026-11-25",
@@ -1041,7 +1225,11 @@
   "sleepSecs": 18591,
   "sleepScore": 88,
   "readiness": 62,
-  "updated": "2026-11-26T07:26:00Z"
+  "updated": "2026-11-26T07:26:00Z",
+  "kcalConsumed": 2348,
+  "carbohydrates": 253,
+  "protein": 136,
+  "fatTotal": 88
  },
  {
   "id": "2026-11-27",
@@ -1065,7 +1253,8 @@
   "sleepSecs": 22524,
   "sleepScore": 81,
   "readiness": 58,
-  "updated": "2026-11-28T07:40:00Z"
+  "updated": "2026-11-28T07:40:00Z",
+  "comments": "Slept badly, legs heavy. Work stress this week."
  },
  {
   "id": "2026-11-29",
@@ -1077,7 +1266,8 @@
   "sleepSecs": 22192,
   "sleepScore": 84,
   "readiness": 51,
-  "updated": "2026-11-29T07:07:00Z"
+  "updated": "2026-11-29T07:07:00Z",
+  "comments": "Slept badly, legs heavy. Work stress this week."
  },
  {
   "id": "2026-11-30",
@@ -1089,6 +1279,7 @@
   "sleepSecs": 30286,
   "sleepScore": 78,
   "readiness": 92,
-  "updated": "2026-11-30T07:30:00Z"
+  "updated": "2026-11-30T07:30:00Z",
+  "weight": 74.2
  }
 ]

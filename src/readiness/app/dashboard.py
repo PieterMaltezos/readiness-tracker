@@ -19,6 +19,7 @@ import streamlit as st
 from readiness.app.data import STATUS_STYLE, TEAM_DAYS, DashboardData, TeamRow, load, load_team
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
 from readiness.model.load import LoadSummary
+from readiness.model.monitor import EnergySummary
 from readiness.model.rules import Level
 from readiness.sources.base import PlannedSession
 from readiness.storage.db import Database
@@ -305,24 +306,50 @@ def upcoming_table(data: DashboardData) -> None:
 STATUS_DOT = {"go": "🟢", "caution": "🟠", "talk to coach": "🔴", "insufficient data": "⚪"}
 
 
-def team_table(rows: list[TeamRow]) -> None:
+def _carbs_yday(e: EnergySummary | None) -> str:
+    y = e.yesterday if e else None
+    if y is None or y.carbs_g is None:
+        return "–"
+    if y.carbs_g_per_kg is None:
+        return f"{y.carbs_g:.0f} g"
+    return f"{y.carbs_g_per_kg:.1f} g/kg"
+
+
+HEALTH_ICON = {"SICK": "🤒", "INJURED": "🩹"}
+
+
+def _why(r: TeamRow, as_of: date) -> str:
+    parts = [f"{h.label} since {h.start:%-d %b}" for h in r.health]
+    if r.today.status.value != "go":
+        parts += r.flags or [r.today.reasons[0].text]
+    if r.latest_data is not None and (as_of - r.latest_data).days > 1:
+        parts.append(f"no recovery data since {r.latest_data:%-d %b}")
+    return " · ".join(parts)
+
+
+def team_table(rows: list[TeamRow], as_of: date) -> None:
     out = []
     for r in rows:
         ls = r.load
         st_ = r.today.status.value
+        icons = "".join(HEALTH_ICON[h.category] for h in r.health)
+        feel = (
+            "–" if not r.feel_sessions_7d else f"{r.rough_sessions_7d}/{r.feel_sessions_7d} rough"
+        )
+        if r.comments_7d:
+            feel += f" · 💬 {r.comments_7d}"
         out.append(
             {
                 "Status": f"{STATUS_DOT[st_]} {STATUS_STYLE[st_][1]}",
-                "Athlete": r.athlete.display_name,
-                "Why": " · ".join(r.flags)
-                or (r.today.reasons[0].text if r.today.status.value != "go" else ""),
+                "Athlete": f"{r.athlete.display_name} {icons}".strip(),
+                "Why": _why(r, as_of),
                 "Today": " + ".join(s.title for s in r.sessions_today) or "–",
                 "Fitness": _fmt(ls.fitness),
                 "Fatigue": _fmt(ls.fatigue),
                 "Form": "–" if ls.form_pct is None else f"{ls.form_pct:+.0f}% {ls.zone}",
-                "Hours 7d": f"{ls.hours_7d:.1f}" if ls.available else "–",
-                "Load 7d": f"{ls.load_7d:.0f}" if ls.available else "–",
-                "Recovery to": "–" if r.latest_data is None else f"{r.latest_data:%-d %b}",
+                "Last 7 days": f"{ls.hours_7d:.1f} h · {ls.load_7d:.0f}" if ls.available else "–",
+                "Feel · notes": feel,
+                "Carbs yday": _carbs_yday(r.energy),
             }
         )
     st.dataframe(
@@ -376,11 +403,13 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
             f"{STATUS_DOT[s]} **{n}** {STATUS_STYLE[s][1].lower()}" for s, n in counts.items() if n
         )
     )
-    team_table(rows)
+    team_table(rows, as_of)
     st.caption(
         "Athletes to look at first are on top. Form is (fitness − fatigue) as % of "
-        "fitness. Load figures are context; they do not change the status. Pick an "
-        "athlete above for details."
+        "fitness. Last 7 days: hours · load. Rough: sessions felt poor or weak, or "
+        "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
+        "Load, health, comments and nutrition are context; they do not change the "
+        "status. Pick an athlete above for details."
     )
     st.markdown(f"**Status, last {TEAM_DAYS} days**")
     st.altair_chart(team_strip(rows), width="stretch", theme=None)
@@ -389,12 +418,138 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
 # --- page ---------------------------------------------------------------------------------
 
 
+def health_banner(data: DashboardData) -> None:
+    for h in data.active_health:
+        until = f" until {h.end:%-d %b}" if h.end else ""
+        what = f": {h.name}" if h.name else ""
+        st.warning(
+            f"**{h.label.capitalize()}** since {h.start:%-d %b}{until}{what}"
+            + (f"  \n{h.description}" if h.description else ""),
+            icon="🩹" if h.category == "INJURED" else "🤒",
+        )
+
+
+def athlete_voice(data: DashboardData) -> None:
+    st.subheader("What the athlete says")
+    left, right = st.columns([3, 2], gap="large")
+    with left:
+        if not data.comments:
+            st.write("No comments in the last 14 days.")
+        for c in data.comments[:12]:
+            when = f"{c.at:%a %-d %b}"
+            if c.kind == "wellness":
+                who = "Wellness note"
+            else:
+                who = c.author or ("Athlete" if c.by_athlete else "Coach")
+                if not c.by_athlete and "coach" not in who.lower():
+                    who += " (coach)"
+                who += f" on {c.session}" if c.session else ""
+            st.markdown(f"**{who}** · {when}  \n{c.text}")
+    with right:
+        if not data.feels:
+            st.write("No feel or RPE entered in the last 14 days.")
+        else:
+            rows = [
+                {
+                    "Day": f"{f.date:%a %-d %b}",
+                    "Session": f.session,
+                    "Feel": (f.feel_label or "–").capitalize(),
+                    "RPE": "–" if f.rpe is None else str(f.rpe),
+                }
+                for f in data.feels
+            ]
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            st.caption("Feel uses intervals.icu's scale: strong, good, normal, poor, weak.")
+
+
+def energy_tiles(e: EnergySummary) -> None:
+    st.subheader("Energy balance")
+    if not e.available:
+        st.write("No activity energy or nutrition entries in intervals.icu yet.")
+        return
+    y = e.yesterday
+    off = {"delta_color": "off", "delta_arrow": "off"}
+    c = st.columns(5)
+    if y is not None and y.logged:
+        c[0].metric("Eaten yesterday", _fmt(y.eaten_kcal, "{:.0f} kcal"))
+        gkg = None if y.carbs_g_per_kg is None else f"{y.carbs_g_per_kg:.1f} g/kg"
+        c[1].metric("Carbs yesterday", _fmt(y.carbs_g, "{:.0f} g"), gkg, **off)
+    else:
+        c[0].metric("Eaten yesterday", "not logged")
+        c[1].metric("Carbs yesterday", "–")
+    if y is not None:
+        work = f"{y.work_kj:.0f} kJ work" if y.work_kj else None
+        c[2].metric("Burned in training yesterday", f"{y.burned_kcal:.0f} kcal", work, **off)
+    avg_g = None if e.avg_carbs_g_per_kg is None else f"{e.avg_carbs_g_per_kg:.1f} g/kg carbs"
+    c[3].metric("Eaten, 7-day average", _fmt(e.avg_eaten_kcal, "{:.0f} kcal"), avg_g, **off)
+    c[4].metric("Days logged, last 7", f"{e.logged_days_7} of 7")
+
+
+def energy_chart(e: EnergySummary) -> alt.LayerChart:
+    df = pd.DataFrame(
+        [
+            {
+                "date": d.date,
+                "eaten": d.eaten_kcal,
+                "burned": d.burned_kcal or None,
+                "carbs_gkg": d.carbs_g_per_kg,
+            }
+            for d in e.days
+        ]
+    )
+    df["date"] = pd.to_datetime(df["date"])
+    df["date_end"] = df["date"] + pd.Timedelta(days=1)
+    x = alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False))
+    tips = [
+        alt.Tooltip("date:T", format="%a %-d %b"),
+        alt.Tooltip("eaten:Q", title="Eaten (kcal)", format=".0f"),
+        alt.Tooltip("burned:Q", title="Burned in training (kcal)", format=".0f"),
+        alt.Tooltip("carbs_gkg:Q", title="Carbs (g/kg)", format=".1f"),
+    ]
+    eaten = (
+        alt.Chart(df)
+        .mark_rect(color=SERIES, stroke="white", strokeWidth=1, opacity=0.85)
+        .encode(
+            x=x, x2="date_end:T", y=alt.Y("eaten:Q", title="kcal"), y2=alt.datum(0), tooltip=tips
+        )
+    )
+    burned = (
+        alt.Chart(df)
+        .mark_point(color=FATIGUE, filled=True, size=45, shape="diamond")
+        .encode(x=x, y="burned:Q", tooltip=tips)
+    )
+    title = "Eaten (bars) and burned in training (diamonds)"
+    return alt.layer(eaten, burned, title=title).properties(height=240)
+
+
+def health_log(data: DashboardData) -> None:
+    if not data.health:
+        return
+    with st.expander(f"Sick and injured, last 12 months ({len(data.health)})"):
+        rows = [
+            {
+                "What": h.label.capitalize(),
+                "From": f"{h.start:%-d %b %Y}",
+                "To": "open" if h.end is None else f"{h.end:%-d %b %Y}",
+                "Days": h.days(data.as_of),
+                "Note": " – ".join(x for x in (h.name, h.description) if x),
+            }
+            for h in data.health
+        ]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+
 def athlete_page(data: DashboardData) -> None:
+    health_banner(data)
     left, right = st.columns([3, 2], gap="large")
     with left:
         status_card(data)
     with right:
         plan_today(data)
+    health_log(data)
+
+    st.divider()
+    athlete_voice(data)
 
     if data.load is not None:
         st.divider()
@@ -402,6 +557,16 @@ def athlete_page(data: DashboardData) -> None:
         if data.load.available:
             st.altair_chart(load_chart(data.load), width="stretch")
             st.caption("Lines: fitness (42-day) and fatigue (7-day) load. Bars: daily load.")
+
+    if data.energy is not None:
+        st.divider()
+        energy_tiles(data.energy)
+        if data.energy.available:
+            st.altair_chart(energy_chart(data.energy), width="stretch")
+            st.caption(
+                "Burned counts training only (activity calories), not daily living. "
+                "Days without a nutrition entry stay empty."
+            )
 
     st.divider()
     st.header("Last 8 weeks")
@@ -466,9 +631,12 @@ def _page(
         st.info("Showing synthetic fixture data.")
     names = {a.display_name: a for a in athletes}
     options = [TEAM, *names]
-    wanted = st.query_params.get("athlete") or args.athlete
-    start = next((a.display_name for a in athletes if a.id == wanted), TEAM)
-    choice = st.selectbox("View", options, index=options.index(start), label_visibility="collapsed")
+    if "view" not in st.session_state:  # first load: open the athlete in the URL, if any
+        wanted = st.query_params.get("athlete") or args.athlete
+        st.session_state.view = next((a.display_name for a in athletes if a.id == wanted), TEAM)
+    if st.session_state.view not in options:
+        st.session_state.view = TEAM
+    choice = st.selectbox("View", options, key="view", label_visibility="collapsed")
     if choice == TEAM:
         st.query_params.pop("athlete", None)
         team_page(load_team(db, athletes, rules, as_of), as_of)

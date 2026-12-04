@@ -1,0 +1,56 @@
+[
+ {
+  "id": 701560,
+  "athlete_id": "i900002",
+  "name": "Rider B",
+  "created": "2026-11-27T12:30:00Z",
+  "type": "TEXT",
+  "content": "Legs empty again, could not hold the power.",
+  "activity_id": "a70156"
+ },
+ {
+  "id": 701561,
+  "athlete_id": "i999",
+  "name": "Coach",
+  "created": "2026-11-27T18:00:00Z",
+  "type": "TEXT",
+  "content": "Noted. Keep tomorrow easy, we talk tonight.",
+  "activity_id": "a70156"
+ },
+ {
+  "id": 701570,
+  "athlete_id": "i900002",
+  "name": "Rider B",
+  "created": "2026-11-28T12:30:00Z",
+  "type": "TEXT",
+  "content": "Legs empty again, could not hold the power.",
+  "activity_id": "a70157"
+ },
+ {
+  "id": 701571,
+  "athlete_id": "i999",
+  "name": "Coach",
+  "created": "2026-11-28T18:00:00Z",
+  "type": "TEXT",
+  "content": "Noted. Keep tomorrow easy, we talk tonight.",
+  "activity_id": "a70157"
+ },
+ {
+  "id": 701580,
+  "athlete_id": "i900002",
+  "name": "Rider B",
+  "created": "2026-11-29T12:30:00Z",
+  "type": "TEXT",
+  "content": "Legs empty again, could not hold the power.",
+  "activity_id": "a70158"
+ },
+ {
+  "id": 701581,
+  "athlete_id": "i999",
+  "name": "Coach",
+  "created": "2026-11-29T18:00:00Z",
+  "type": "TEXT",
+  "content": "Noted. Keep tomorrow easy, we talk tonight.",
+  "activity_id": "a70158"
+ }
+]
