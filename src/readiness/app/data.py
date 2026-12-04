@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
-from readiness.model.gear import TEAM, GearUse, gear
+from readiness.model.gear import GearItem, gear
 from readiness.model.load import LoadSummary, load_summary
 from readiness.model.monitor import (
     Comment,
@@ -76,7 +76,8 @@ class DashboardData:
     weeks: list[WeekView] = field(default_factory=list)  # oldest first, this week last
     power: PowerProfile | None = None
     season: SeasonView | None = None
-    gear: list[GearUse] | None = None  # None: no gear register
+    gear: list[GearItem] | None = None  # None: nobody has gear in intervals.icu
+    unregistered_bikes: list[str] = field(default_factory=list)
 
     @property
     def this_week(self) -> WeekView | None:
@@ -159,6 +160,9 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         power=power_profile(db, athlete.id, as_of) if athlete.intervals_id() else None,
         season=season(db, athlete.id, as_of, rules.races) if athlete.intervals_id() else None,
         gear=g.current(athlete.id) if (g := gear(db, as_of)) else None,
+        unregistered_bikes=[
+            f"{u.label} ({u.rides} rides)" for u in (g.unregistered(athlete.id) if g else [])
+        ],
     )
 
 
@@ -195,7 +199,7 @@ class TeamRow:
     rating: CoachRating | None = None  # this week's, or else last week's
     power: PowerProfile | None = None
     season: SeasonView | None = None
-    gear: tuple[int, int] | None = None  # (overdue, due soon); None: not in the register
+    gear: tuple[int, int] | None = None  # (overdue, due soon); None: no gear
 
     @property
     def rating_is_current(self) -> bool:
@@ -274,7 +278,9 @@ STATUS_STYLE = {
 }
 
 
-def team_kit(db: Database, as_of: date) -> list[GearUse]:
-    """Team-owned items in the register (lactate meters, sensors, spare bikes)."""
+def team_kit(db: Database, athletes: list[Athlete], team_athlete: str | None, as_of: date):
+    """The team's own equipment: the gear of the athlete set as the team account."""
     g = gear(db, as_of)
-    return g.current(TEAM) if g else []
+    if g is None or not team_athlete or team_athlete not in {a.id for a in athletes}:
+        return []
+    return g.current(team_athlete)

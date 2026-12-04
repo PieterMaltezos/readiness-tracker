@@ -31,7 +31,7 @@ from readiness.app.data import (
 )
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
 from readiness.model.gear import STATUS_STYLE as GEAR_STATUS
-from readiness.model.gear import GearUse
+from readiness.model.gear import GearItem
 from readiness.model.load import LoadSummary
 from readiness.model.monitor import EnergySummary
 from readiness.model.power import DURATIONS, PowerProfile
@@ -768,34 +768,25 @@ def _gear_cell(g: tuple[int, int] | None) -> str:
     return " · ".join(parts) or "✓"
 
 
-def gear_table(uses: list[GearUse], with_athlete: bool = False) -> None:
+def gear_table(items: list[GearItem], as_of: date) -> None:
     rows = []
-    for u in uses:
-        i = u.item
-        on_bike = i.is_bike or bool(i.bike)
-        every, since_service = [], []
-        if i.service_km:
-            every.append(f"{i.service_km:,.0f} km")
-            if on_bike:
-                since_service.append(f"{u.km_since_service:,.0f} km")
-        if i.service_days:
-            every.append(f"{i.service_days} days")
-            if u.days_since_service is not None:
-                since_service.append(f"{u.days_since_service} days")
+    for i in items:
+        status = i.status(as_of)
+        used = i.used(as_of)
+        w = i.worst(as_of)
+        rides = i.is_bike or i.component or i.rides
         rows.append(
             {
-                "Status": f"{GEAR_STATUS[u.status][0]} {u.status}",
-                "Item": i.item,
+                "Status": f"{GEAR_STATUS[status][0]} {status}",
+                "Item": i.name,
                 "Type": i.type,
                 "Bike": i.bike or "",
-                "Used": "" if u.used is None else f"{u.used:.0%}",
-                "Since service": " · ".join(since_service),
-                "Service every": " · ".join(every),
-                "km": f"{u.km:,.0f}" if on_bike else "",
-                "Rides": str(u.rides) if on_bike else "",
-                "Last ride": f"{u.last_ride:%-d %b %Y}" if u.last_ride else "",
-                "Serial": i.serial or "",
-                "Check": "; ".join(u.notes),
+                "Used": "" if used is None else f"{used:.0%}",
+                "Reminder": w.text if w else "",
+                "km": f"{i.km:,.0f}" if rides else "",
+                "Hours": f"{i.hours:,.0f}" if rides else "",
+                "Rides": str(i.rides) if rides else "",
+                "Since": f"{i.purchased:%-d %b %Y}" if i.purchased else "",
             }
         )
     df = pd.DataFrame(rows)
@@ -805,22 +796,28 @@ def gear_table(uses: list[GearUse], with_athlete: bool = False) -> None:
 
 def gear_section(data: DashboardData) -> None:
     st.subheader("Gear")
-    if not data.gear:
-        st.write("Nothing for this athlete in the gear register.")
-        return
-    gear_table(data.gear)
+    if data.gear:
+        gear_table(data.gear, data.as_of)
+    else:
+        st.write("No gear on this athlete's Gear page in intervals.icu.")
+    if data.unregistered_bikes:
+        st.warning(
+            "Bikes on rides in the last year that are not on the Gear page in "
+            "intervals.icu: " + ", ".join(data.unregistered_bikes) + ".",
+            icon=":material/pedal_bike:",
+        )
     st.caption(
-        "From the Gear tab of the shared sheet and the bike on each ride. With several "
-        "wheels or tyres on a bike, a ride counts for the one whose short name is in the "
-        "athlete's comment; indoor rides do not count for wheels and tyres."
+        "From the athlete's Gear page in intervals.icu: use counted there, status from "
+        "its reminders (due soon from 90%). Components count the rides of the bike they "
+        "are attached to."
     )
 
 
-def team_kit_section(uses: list[GearUse]) -> None:
-    if not uses:
+def team_kit_section(items: list[GearItem], as_of: date) -> None:
+    if not items:
         return
     st.markdown("**Team equipment**")
-    gear_table(uses)
+    gear_table(items, as_of)
 
 
 def team_table(rows: list[TeamRow], as_of: date) -> None:
@@ -975,7 +972,7 @@ def report_button(
 
 def _refresh_sheets(args: argparse.Namespace, athletes: list[Athlete]) -> None:
     """Runs before the next page load, while no read connection is open. Gear first,
-    so the lactate rows show the kit from the newest register."""
+    so the lactate rows show the newest kit."""
     import httpx
 
     from readiness.gear import refresh as refresh_gear
@@ -1002,10 +999,9 @@ def _refresh_sheets(args: argparse.Namespace, athletes: list[Athlete]) -> None:
         f"Lactate: {lac.readings} readings, "
         + said(lac.sheet_rows, lac.sheet_skipped, settings.lactate_sheet_tab),
         f"Gear: {g.items} items, " + said(g.sheet_rows, g.sheet_skipped, settings.gear_sheet_tab),
-        *(f"{settings.gear_register_tab} tab, {p}" for p in g.problems),
     ]
     errors = lac.errors + g.errors
-    kind = "error" if errors else "warning" if g.problems else "success"
+    kind = "error" if errors else "success"
     st.session_state.sheets_msg = (kind, "  \n".join(lines + errors))
 
 
@@ -1026,8 +1022,9 @@ def sheets_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
     else:
         url = f"https://docs.google.com/spreadsheets/d/{settings.lactate_sheet_id}/edit"
         right.caption(
-            f"Reads the [{settings.gear_register_tab}]({url}) tab and new comments and rides, "
-            f"then rewrites {settings.lactate_sheet_tab} and {settings.gear_sheet_tab}. "
+            "Reads gear, new comments and rides from intervals.icu, then rewrites "
+            f"{settings.lactate_sheet_tab} and {settings.gear_sheet_tab} in the "
+            f"[shared sheet]({url}). "
             "The morning job does this daily."
         )
     msg = st.session_state.pop("sheets_msg", None)
@@ -1319,7 +1316,7 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
                 "Days without a nutrition entry stay empty."
             )
 
-    if data.gear:  # hidden for athletes with nothing in the register
+    if data.gear or data.unregistered_bikes:  # hidden while there is nothing to show
         st.divider()
         gear_section(data)
 
@@ -1395,7 +1392,11 @@ def _page(
     if choice == TEAM:
         st.query_params.pop("athlete", None)
         team_page(load_team(db, athletes, rules, as_of), as_of)
-        team_kit_section(team_kit(db, as_of))
+        if args.fixtures:
+            from readiness.app.fixtures import FIXTURE_TEAM_GEAR_ATHLETE as team_account
+        else:
+            team_account = Settings().team_gear_athlete
+        team_kit_section(team_kit(db, athletes, team_account, as_of), as_of)
         report_button(args, athletes, rules, as_of)
         sheets_button(args, athletes)
     else:

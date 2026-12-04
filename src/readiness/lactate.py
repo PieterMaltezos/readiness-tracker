@@ -112,7 +112,7 @@ class LactateReading:
     core_end_c: float | None = None
     block_min: float | None = None
     intervals_note: str | None = None
-    # kit, from the gear register ("?" = several fitted and none named)
+    # kit: the ride's bike, and its wheels and tyres in intervals.icu ("?" = several)
     bike: str | None = None
     wheels: str | None = None
     tyres: str | None = None
@@ -406,9 +406,7 @@ def _attach_kit(db: Database, athletes: list[Athlete], rs: list[LactateReading])
     for r in rs:
         kit = g.kit(ids.get(r.athlete, ""), r.activity_id)
         if kit is not None:
-            r.bike = kit.bike
-            r.wheels = kit.parts.get("wheels")
-            r.tyres = kit.parts.get("tyres")
+            r.bike, r.wheels, r.tyres = kit.bike, kit.wheels, kit.tyres
 
 
 # (title, number format, Excel width): the same columns in Excel and the shared sheet

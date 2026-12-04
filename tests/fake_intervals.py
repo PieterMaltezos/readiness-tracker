@@ -25,6 +25,7 @@ class FakeIntervals:
         self.power: dict[str, list[dict]] = {}  # by athlete: curves, each with its "id"
         self.intervals: dict[str, list[dict]] = {}  # by activity id: icu_intervals
         self.streams: dict[str, list[dict]] = {}  # by activity id: [{type, data}]
+        self.gear: dict[str, list[dict]] = {}  # by athlete: gear.json
         self.profiles: dict[str, dict] = {OWN_ID: {"id": OWN_ID, "name": "Coach"}}
         self.next_id = 1000
         self.calls: list[tuple[str, str]] = []
@@ -91,6 +92,8 @@ class FakeIntervals:
                 if self._in_range(a["start_date_local"], params)
             ]
             return httpx.Response(200, json=rows)
+        if what == "gear.json" and get:
+            return httpx.Response(200, json=self.gear.get(aid, []))
         if what == "power-curves.json" and get:
             wanted = params.get("curves", "1y").split(",")
             rows = [c for c in self.power.get(aid, []) if c["id"] in wanted]

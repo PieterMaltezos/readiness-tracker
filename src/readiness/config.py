@@ -35,11 +35,13 @@ class Settings(BaseSettings):
     google_service_account_file: Path | None = None
     lactate_sheet_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
     lactate_sheet_tab: str = Field(default="Automated_lactate", pattern=r"^[^'!]{1,100}$")
-    # Gear: the register tab the team keeps (read only) and the tab the tool fills.
-    # Same spreadsheet as the lactate tab unless READINESS_GEAR_SHEET_ID is set.
+    # Gear comes from each athlete's intervals.icu gear list. The tool fills one tab
+    # (same spreadsheet as lactate unless READINESS_GEAR_SHEET_ID is set). Team kit
+    # (lactate meters, sensors) is the gear of one athlete in athletes.yaml, e.g. a
+    # separate "team" intervals.icu account you coach, or your own.
     gear_sheet_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{20,100}$")
-    gear_register_tab: str = Field(default="Gear", pattern=r"^[^'!]{1,100}$")
     gear_sheet_tab: str = Field(default="Automated_gear", pattern=r"^[^'!]{1,100}$")
+    team_gear_athlete: str | None = None
 
     @property
     def gear_sheet(self) -> str | None:

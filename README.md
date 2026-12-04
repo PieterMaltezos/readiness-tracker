@@ -324,44 +324,39 @@ with `=` never becomes a formula.
 ### Gear
 
 ```bash
-uv run readiness gear             # read the Gear tab and rides, fill Automated_gear
+uv run readiness gear             # gear from intervals.icu, fill Automated_gear
 uv run readiness gear --dry-run   # count the rows, send nothing
 ```
 
-The team keeps a **register** in a `Gear` tab of the shared sheet: one row per
-bike, part or piece of kit. The tool only reads it. Columns (any order; Dutch
-names such as Naam, Renner, Fiets, Sinds also work):
+Gear comes from each athlete's **Gear page in intervals.icu**; the tool only
+reads it. intervals.icu counts the use: every ride gets one gear item (the bike,
+from Garmin/Strava or the gear's activity filters, e.g. "type is Ride and not
+indoor"), components attached to a bike (chain, wheelset, tyres, cassette, power
+meter) count that bike's rides, and **reminders** ("replace every 3,000 km",
+"service every 365 days") track what is used. Set those up there, per athlete
+(or as their coach).
 
-| Column | Needed | Meaning |
-|---|---|---|
-| Item | yes | a name, e.g. `Aeroad`, `Chain #3`, `Zipp 404`, `Lactate Pro #1` |
-| Type | yes | `bike`, `wheels`, `tyres`, `chain`, `cassette`, or anything else (`power meter`, `CORE sensor`, `lactate meter`) |
-| Athlete | yes | the athlete's name as in `athletes.yaml`, or `team` |
-| Bike | for parts | the Item name of the bike it is fitted to |
-| Ride name | for bikes | the bike's name on rides (Garmin or Strava), or its id (`b123…`) if it has no name; default: Item |
-| Short name | when several | the word an athlete writes in a comment to pick these wheels or tyres, e.g. `60mm` |
-| Since / Until | | fitted on / removed on (empty: still fitted) |
-| Last service | | counting for the service interval restarts here |
-| Start km | | km already on it when fitted |
-| Service km / Service days | | the service or replacement interval |
-| Serial, Notes | | anything |
+The tool shows per item the status from its most-used reminder (🔴 overdue,
+🟠 due soon from 90%, 🟢 ok, 💤 snoozed, ⚪ no reminder), km, hours and rides:
+on the athlete page, as a Gear column in the team table and in the
+`Automated_gear` tab (the tab must exist). Bikes that rides in the last year were
+on but that are not on the athlete's Gear page are listed too (by id when the
+bike has no name), so they can be added there.
 
-A ride counts for a bike when the ride's bike matches its Ride name, and for every
-part fitted to that bike on that day. **If a bike has one set of wheels (or
-tyres), every ride counts for it.** With several, the athlete's comment on the
-ride picks one by its short name ("met de 60mm"); without it the ride counts for
-none of them and the Check column says how many. Indoor rides (trainer, Zwift)
-do not count for wheels and tyres. Replace a part by filling in Until on the old
-row and adding a new row.
+Kit per lactate session: the bike is the ride's own. Wheels and tyres are the
+ones attached to that bike now; with one wheelset (or tyre) that one is shown,
+with several "?" (intervals.icu keeps one gear item per ride, not which component
+was used). For race wheels, either move the wheelset to the bike when it is
+fitted, or make a separate bike in intervals.icu ("Aeroad – race") with an
+activity filter.
 
-The tool writes `Automated_gear` (the tab must exist): per item the status
-(🔴 overdue, 🟠 due soon from 90%, 🟢 ok), km and days since service, km total,
-hours, rides and last ride. Bikes seen on rides in the last year that are not in
-the register are listed at the end, with what to put in Ride name. The dashboard
-shows gear on the athlete page, a Gear column in the team table and the team's own
-equipment. Bike, wheels and tyres also appear in the lactate rows. Rides are read
-back to the oldest Since date (at most 3 years), then the last two weeks daily.
-**Refresh sheets** on the team page does gear and lactate in one go.
+**Team equipment** (lactate meters, CORE sensors, spare power meters) is the gear
+of one athlete in `athletes.yaml`, for example a separate "team" intervals.icu
+account you coach, or your own: set `READINESS_TEAM_GEAR_ATHLETE` to its id. It
+shows on the team page.
+
+Rides with their bike are read back a year on the first run, then the last two
+weeks daily. **Refresh sheets** on the team page does gear and lactate in one go.
 
 ## Configuration
 

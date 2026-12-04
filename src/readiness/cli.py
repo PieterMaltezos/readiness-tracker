@@ -343,10 +343,9 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
 
                 gout = refresh_gear(settings, db, athletes, http, datetime.now(UTC))
                 log.info(
-                    "gear: %d items, %s; register: %s",
+                    "gear: %d items, %s",
                     gout.items,
                     gout.sheet_skipped or f"{gout.sheet_rows} rows",
-                    "; ".join(gout.problems) or "ok",
                 )
                 failures += [f"gear: {e}" for e in gout.errors]
     except Exception as exc:  # anything unexpected still raises an alert
@@ -429,7 +428,7 @@ def cmd_lactate(settings: Settings, args: argparse.Namespace) -> int:
 
 
 def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
-    """Read the Gear tab, rides with their bike, and fill the Automated_gear tab."""
+    """Gear from intervals.icu, to the Automated_gear tab."""
     from readiness.gear import refresh
 
     athletes = load_athletes(settings.athletes_file).athletes
@@ -439,11 +438,9 @@ def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
         return 1
     with httpx.Client(timeout=30) as http, Database(path) as db:
         out = refresh(settings, db, athletes, http, datetime.now(UTC), dry_run=args.dry_run)
-    print(f"{out.items} items in the register; {out.rides_read} rides read")
-    for p in out.problems:
-        print(f"  {settings.gear_register_tab} tab, {p}")
+    print(f"{out.items} gear items in intervals.icu; {out.rides_read} rides read")
     if out.unregistered:
-        print("Bikes on rides that are not in the Gear tab (see the end of the gear tab):")
+        print("Bikes on rides that are not on the athlete's Gear page in intervals.icu:")
         for u in out.unregistered:
             print(f"  {u}")
     if out.sheet_skipped == "dry run":
@@ -546,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--force", action="store_true", help="read every session's intervals again")
     p.set_defaults(func=cmd_lactate)
 
-    p = sub.add_parser("gear", help="gear use and service status, to the shared sheet")
+    p = sub.add_parser("gear", help="gear from intervals.icu, to the shared sheet")
     p.add_argument("--dry-run", action="store_true", help="count the sheet rows, send nothing")
     p.set_defaults(func=cmd_gear)
 

@@ -350,25 +350,40 @@ CREATE TABLE IF NOT EXISTS lactate_block (
     PRIMARY KEY (athlete_id, activity_id, block)
 );
 
--- Gear. The register is the team's own Gear tab in the shared sheet, copied here
--- on each read (rewritten as a whole). Rides carry the bike they were on.
-CREATE TABLE IF NOT EXISTS gear_item (
-    row_no        INTEGER NOT NULL PRIMARY KEY,  -- row in the Gear tab
-    athlete       VARCHAR NOT NULL,              -- athlete id, or 'team'
-    item          VARCHAR NOT NULL,
-    type          VARCHAR NOT NULL,
-    bike          VARCHAR,                       -- item name of the bike it is fitted to
-    ride_name     VARCHAR,                       -- for bikes: its name on rides
-    short_name    VARCHAR,                       -- the word an athlete writes to pick it
-    since         DATE,
-    until         DATE,
-    last_service  DATE,
-    start_km      DOUBLE,
-    service_km    DOUBLE,
-    service_days  INTEGER,
-    serial        VARCHAR,
-    notes         VARCHAR,
-    read_at       TIMESTAMPTZ NOT NULL
+-- Gear, from each athlete's intervals.icu gear list (bikes, components, reminders).
+-- Rewritten per athlete on each sync. Rides carry the bike they were on.
+DROP TABLE IF EXISTS gear_item;  -- the earlier sheet-based register
+
+CREATE TABLE IF NOT EXISTS intervals_gear (
+    athlete_id     VARCHAR NOT NULL,
+    gear_id        VARCHAR NOT NULL,
+    type           VARCHAR,
+    name           VARCHAR,
+    component      BOOLEAN,
+    component_ids  VARCHAR[],                -- for a bike: its attached components
+    km             DOUBLE,
+    hours          DOUBLE,
+    rides          INTEGER,
+    purchased      DATE,
+    retired        DATE,
+    PRIMARY KEY (athlete_id, gear_id)
+);
+
+CREATE TABLE IF NOT EXISTS intervals_gear_reminder (
+    athlete_id     VARCHAR NOT NULL,
+    gear_id        VARCHAR NOT NULL,
+    reminder_id    BIGINT  NOT NULL,
+    name           VARCHAR,
+    km             DOUBLE,                   -- limits; NULL or 0 = not used
+    hours          DOUBLE,
+    rides          INTEGER,
+    days           INTEGER,
+    km_used        DOUBLE,
+    hours_used     DOUBLE,
+    rides_used     INTEGER,
+    days_used      INTEGER,
+    snoozed_until  DATE,
+    PRIMARY KEY (athlete_id, gear_id, reminder_id)
 );
 
 CREATE TABLE IF NOT EXISTS intervals_bike (       -- the athlete's bikes, id -> name

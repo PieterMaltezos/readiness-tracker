@@ -103,41 +103,141 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
     return db
 
 
-FIXTURE_GEAR = [  # the Gear tab as the team would fill it in (synthetic)
-    ["Item", "Type", "Athlete", "Bike", "Ride name", "Short name", "Since", "Until"]
-    + ["Last service", "Start km", "Service km", "Service days", "Serial"],
-    ["Tarmac", "bike", "Rider B", "", "Tarmac SL8", "", "2025-03-01", ""]
-    + ["2025-12-01", "", "", "365", "WSBC-0001"],
-    ["Chain #1", "chain", "Rider B", "Tarmac", "", "", "2025-03-01", "2026-08-01"]
-    + ["", "", "3000", "", ""],
-    ["Chain #2", "chain", "Rider B", "Tarmac", "", "", "2026-08-01", ""] + ["", "", "2500", "", ""],
-    ["Alpinist CLX", "wheels", "Rider B", "Tarmac", "", "", "2025-03-01", ""] + [""] * 5,
-    ["GP5000 S TR", "tyres", "Rider B", "Tarmac", "", "", "2026-06-01", ""]
-    + ["", "800", "5000", "", ""],
-    ["Venge", "bike", "Rider A", "", "Venge Pro", "", "2024-05-01", ""]
-    + ["2026-10-01", "", "", "365", ""],
-    ["Chain", "chain", "Rider A", "Venge", "", "", "2026-09-15", ""] + ["", "", "3000", "", ""],
-    ["Training wheels", "wheels", "Rider A", "Venge", "", "alu", "2024-05-01", ""] + [""] * 5,
-    ["Race wheels", "wheels", "Rider A", "Venge", "", "60mm", "2026-04-01", ""] + [""] * 5,
-    ["Lactate Pro 2 #1", "lactate meter", "team", "", "", "", "2026-03-01", ""]
-    + ["", "", "", "180", "LP2-1043"],
-    ["CORE sensor #3", "core sensor", "team", "", "", "", "2026-09-01", ""] + [""] * 4 + ["C-3"],
-]
+def _rem(rid, name, distance=None, used=None, days=None, days_used=None, snooze=None):
+    return {
+        "id": rid,
+        "name": name,
+        "distance": distance,
+        "distance_used": used,
+        "days": days,
+        "days_used": days_used,
+        "snoozed_until": snooze,
+    }
+
+
+FIXTURE_GEAR = {  # gear.json per athlete, as intervals.icu returns it (synthetic)
+    "rider_b": [
+        {
+            "id": "b-tarmac",
+            "type": "Bike",
+            "name": "Tarmac SL8",
+            "distance": 9_850_000,
+            "time": 1_180_000,
+            "activities": 310,
+            "purchased": "2025-03-01T00:00:00",
+            "component_ids": ["c1", "c2", "c3"],
+            "reminders": [_rem(1, "Service", days=365, days_used=363)],
+        },
+        {
+            "id": "c1",
+            "type": "Chain",
+            "name": "KMC X12 #2",
+            "component": True,
+            "distance": 3_850_000,
+            "time": 460_000,
+            "activities": 70,
+            "purchased": "2026-08-01T00:00:00",
+            "reminders": [_rem(2, "Replace", distance=2_500_000, used=3_850_000)],
+        },
+        {
+            "id": "c2",
+            "type": "Wheelset",
+            "name": "Alpinist CLX",
+            "component": True,
+            "distance": 9_850_000,
+            "activities": 310,
+            "purchased": "2025-03-01T00:00:00",
+        },
+        {
+            "id": "c3",
+            "type": "Tyre",
+            "name": "GP5000 S TR",
+            "component": True,
+            "distance": 4_650_000,
+            "activities": 80,
+            "purchased": "2026-06-01T00:00:00",
+            "reminders": [_rem(3, "Replace", distance=5_000_000, used=4_650_000)],
+        },
+        {
+            "id": "c0",
+            "type": "Chain",
+            "name": "KMC X12 #1",
+            "component": True,
+            "distance": 3_100_000,
+            "retired": "2026-08-01T00:00:00",
+        },
+    ],
+    "rider_a": [
+        {
+            "id": "b-venge",
+            "type": "Bike",
+            "name": "Venge Pro",
+            "distance": 33_320_000,
+            "activities": 1200,
+            "purchased": "2024-05-01T00:00:00",
+            "component_ids": ["v1", "v2", "v3"],
+            "reminders": [_rem(4, "Service", days=365, days_used=59)],
+        },
+        {
+            "id": "v1",
+            "type": "Chain",
+            "name": "Chain",
+            "component": True,
+            "distance": 2_635_000,
+            "activities": 49,
+            "purchased": "2026-09-15T00:00:00",
+            "reminders": [_rem(5, "Replace", distance=3_000_000, used=2_635_000)],
+        },
+        {
+            "id": "v2",
+            "type": "Wheelset",
+            "name": "Training wheels",
+            "component": True,
+            "distance": 20_000_000,
+        },
+        {
+            "id": "v3",
+            "type": "Wheelset",
+            "name": "Race wheels 60mm",
+            "component": True,
+            "distance": 4_000_000,
+        },
+    ],
+    "me": [
+        {
+            "id": "t1",
+            "type": "Equipment",
+            "name": "Lactate Pro 2 #1",
+            "purchased": "2026-03-01T00:00:00",
+            "reminders": [_rem(6, "Calibrate", days=180, days_used=273)],
+        },
+        {
+            "id": "t2",
+            "type": "Equipment",
+            "name": "CORE sensor #3",
+            "purchased": "2026-09-01T00:00:00",
+        },
+        {
+            "id": "t3",
+            "type": "PowerMeter",
+            "name": "Spare Assioma",
+            "reminders": [_rem(7, "Battery", days=90, days_used=95, snooze="2026-12-10")],
+        },
+    ],
+}
+FIXTURE_TEAM_GEAR_ATHLETE = "me"
 
 
 def _fixture_gear(db: Database) -> None:
-    """The register above, and every synthetic ride on the athlete's bike."""
-    from readiness.model.gear import parse_register, store_register
-
-    items, problems = parse_register(FIXTURE_GEAR, fixture_roster())
-    assert not problems, problems
-    at = datetime.combine(FIXTURE_AS_OF, time(6), UTC)
-    store_register(db, items, at)
-    bikes = {"rider_b": ("b-tarmac", "Tarmac SL8"), "rider_a": ("b-venge", "Venge Pro")}
-    db.upsert(
-        "intervals_bike",
-        [{"athlete_id": a, "gear_id": g, "name": n} for a, (g, n) in bikes.items()],
-    )
+    """The gear lists above, and every synthetic ride on the athlete's bike."""
+    gear, reminders = [], []
+    for aid, items in FIXTURE_GEAR.items():
+        for x in items:
+            gear.append(icu.parse_gear(aid, x))
+            reminders += [icu.parse_gear_reminder(aid, x["id"], r) for r in x.get("reminders", [])]
+    db.upsert("intervals_gear", gear)
+    db.upsert("intervals_gear_reminder", reminders)
+    bikes = {"rider_b": "b-tarmac", "rider_a": "b-venge"}
     rides = []
     for r in db.query("SELECT * FROM intervals_activity WHERE moving_min > 0"):
         if r["athlete_id"] not in bikes or "Ride" not in (r["sport"] or ""):
@@ -150,11 +250,28 @@ def _fixture_gear(db: Database) -> None:
                 "date": r["date"],
                 "sport": r["sport"],
                 "indoor": r["sport"] == "VirtualRide",
-                "gear_id": bikes[r["athlete_id"]][0],
+                "gear_id": bikes[r["athlete_id"]],
                 "distance_km": round(hours * 31, 1),
                 "moving_h": hours,
             }
         )
+    # rider B also rode a gravel bike that is not on their Gear page
+    rides += [
+        {
+            "athlete_id": "rider_b",
+            "activity_id": f"gx{i}",
+            "date": FIXTURE_AS_OF - timedelta(i),
+            "sport": "GravelRide",
+            "indoor": False,
+            "gear_id": "b-gravel",
+            "distance_km": 60.0,
+            "moving_h": 2.5,
+        }
+        for i in (3, 10, 17)
+    ]
+    db.upsert(
+        "intervals_bike", [{"athlete_id": "rider_b", "gear_id": "b-gravel", "name": "Gravel"}]
+    )
     db.upsert("gear_ride", rides)
 
 

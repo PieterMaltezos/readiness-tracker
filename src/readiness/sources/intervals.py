@@ -215,7 +215,63 @@ def parse_activity(athlete_id: str, a: dict) -> dict:
 INDOOR_SPORTS = {"VirtualRide", "VirtualRun"}
 GEAR_FIELDS = "id,start_date_local,type,distance,moving_time,gear,trainer"
 GEAR_OVERLAP_DAYS = 14
-GEAR_MAX_YEARS = 3
+GEAR_RIDE_DAYS = 365
+
+
+def _day(v) -> date | None:
+    return date.fromisoformat(str(v)[:10]) if v else None
+
+
+def parse_gear(athlete_id: str, g: dict) -> dict | None:
+    """One item of /athlete/{id}/gear.json. Distance is in metres, time in seconds
+    (checked against a real gear list, 2026-12-04)."""
+    if not g.get("id"):
+        return None
+    dist, secs = g.get("distance"), g.get("time")
+    return {
+        "athlete_id": athlete_id,
+        "gear_id": str(g["id"]),
+        "type": g.get("type"),
+        "name": (g.get("name") or "").strip() or None,
+        "component": bool(g.get("component")),
+        "component_ids": [str(c) for c in (g.get("component_ids") or [])],
+        "km": None if dist is None else float(dist) / 1000,
+        "hours": None if secs is None else float(secs) / 3600,
+        "rides": g.get("activities"),
+        "purchased": _day(g.get("purchased")),
+        "retired": _day(g.get("retired")),
+    }
+
+
+def parse_gear_reminder(athlete_id: str, gear_id: str, r: dict) -> dict | None:
+    """A reminder with its limits and what is used. Use is read from the *_used
+    fields, not percent_used, so its scale does not matter."""
+    if r.get("id") is None:
+        return None
+
+    def km(key: str) -> float | None:
+        v = r.get(key)
+        return None if v is None else float(v) / 1000
+
+    def hours(key: str) -> float | None:
+        v = r.get(key)
+        return None if v is None else float(v) / 3600
+
+    return {
+        "athlete_id": athlete_id,
+        "gear_id": gear_id,
+        "reminder_id": int(r["id"]),
+        "name": r.get("name"),
+        "km": km("distance"),
+        "hours": hours("time"),
+        "rides": r.get("activities"),
+        "days": r.get("days"),
+        "km_used": km("distance_used"),
+        "hours_used": hours("time_used"),
+        "rides_used": r.get("activities_used"),
+        "days_used": r.get("days_used"),
+        "snoozed_until": _day(r.get("snoozed_until")),
+    }
 
 
 def parse_gear_ride(athlete_id: str, a: dict) -> dict | None:
@@ -514,12 +570,25 @@ class IntervalsIngest:
             self.db.set_sync_state(self.athlete_id, SOURCE, MESSAGE_BACKFILL_STATE, self.now())
         return len(rows)
 
-    def sync_gear(self, oldest: date) -> int:
-        """Bikes (id -> name, from the profile) and rides with their bike, back to
-        `oldest` (at most GEAR_MAX_YEARS). Later runs read the last two weeks, unless
-        the register now reaches further back."""
+    def sync_gear(self, ride_days: int = GEAR_RIDE_DAYS) -> tuple[int, int]:
+        """The athlete's gear list (bikes, components, reminders; intervals.icu counts
+        the use), bike names from the profile, and rides with their bike: the first
+        run reaches back ride_days, later runs the last two weeks. Returns
+        (gear items, rides read)."""
         today = self._today()
-        oldest = max(oldest, today.replace(year=today.year - GEAR_MAX_YEARS))
+        items = self.api.get(f"/athlete/{self.intervals_id}/gear.json", "read gear")
+        gear = [g for x in items if (g := parse_gear(self.athlete_id, x))]
+        reminders = [
+            r
+            for x in items
+            for rm in (x.get("reminders") or [])
+            if (r := parse_gear_reminder(self.athlete_id, str(x["id"]), rm))
+        ]
+        for table in ("intervals_gear", "intervals_gear_reminder"):  # the list is complete
+            self.db.con.execute(f"DELETE FROM {table} WHERE athlete_id = ?", [self.athlete_id])
+        self.db.upsert("intervals_gear", gear)
+        self.db.upsert("intervals_gear_reminder", reminders)
+
         prof = self.api.profile(self.intervals_id)
         bikes = [
             {"athlete_id": self.athlete_id, "gear_id": str(b["id"]), "name": b.get("name")}
@@ -527,14 +596,9 @@ class IntervalsIngest:
             if b.get("id")
         ]
         self.db.upsert("intervals_bike", bikes)  # kept when a bike is retired there
-        state = self.db.query(
-            "SELECT oldest FROM gear_sync WHERE athlete_id = ?", [self.athlete_id]
-        )
-        if state and state[0]["oldest"] <= oldest:
-            start = today - timedelta(days=GEAR_OVERLAP_DAYS)
-            reach = state[0]["oldest"]
-        else:
-            start = reach = oldest
+
+        first = not self.db.query("SELECT 1 FROM gear_sync WHERE athlete_id = ?", [self.athlete_id])
+        start = today - timedelta(days=ride_days if first else GEAR_OVERLAP_DAYS)
         acts = self.api.get(
             f"/athlete/{self.intervals_id}/activities",
             "read rides",
@@ -548,9 +612,10 @@ class IntervalsIngest:
         )
         self.db.upsert("gear_ride", rows)
         self.db.upsert(
-            "gear_sync", [{"athlete_id": self.athlete_id, "oldest": reach, "synced_at": self.now()}]
+            "gear_sync",
+            [{"athlete_id": self.athlete_id, "oldest": start, "synced_at": self.now()}],
         )
-        return len(rows)
+        return len(gear), len(rows)
 
     def sync_health(self) -> int:
         """Sick and injured periods: the calendar is complete for the window, so the
