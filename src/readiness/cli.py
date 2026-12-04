@@ -339,6 +339,16 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                     out.sheet_skipped or f"{out.sheet_rows} rows",
                 )
                 failures += [f"lactate: {e}" for e in out.errors]
+                from readiness.gear import refresh as refresh_gear
+
+                gout = refresh_gear(settings, db, athletes, http, datetime.now(UTC))
+                log.info(
+                    "gear: %d items, %s; register: %s",
+                    gout.items,
+                    gout.sheet_skipped or f"{gout.sheet_rows} rows",
+                    "; ".join(gout.problems) or "ok",
+                )
+                failures += [f"gear: {e}" for e in gout.errors]
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
         log.exception("morning job crashed")
@@ -413,6 +423,35 @@ def cmd_lactate(settings: Settings, args: argparse.Namespace) -> int:
         print(f"Google Sheet: dry run, would write {out.sheet_rows} rows; nothing sent")
     elif out.sheet_skipped:
         print(f"Google Sheet: skipped ({out.sheet_skipped})")
+    for e in out.errors:
+        print(e, file=sys.stderr)
+    return 1 if out.errors else 0
+
+
+def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
+    """Read the Gear tab, rides with their bike, and fill the Automated_gear tab."""
+    from readiness.gear import refresh
+
+    athletes = load_athletes(settings.athletes_file).athletes
+    path = settings.data_dir / "readiness.duckdb"
+    if not path.exists():
+        print(f"No database at {path}. Run `readiness morning` first.", file=sys.stderr)
+        return 1
+    with httpx.Client(timeout=30) as http, Database(path) as db:
+        out = refresh(settings, db, athletes, http, datetime.now(UTC), dry_run=args.dry_run)
+    print(f"{out.items} items in the register; {out.rides_read} rides read")
+    for p in out.problems:
+        print(f"  {settings.gear_register_tab} tab, {p}")
+    if out.unregistered:
+        print("Bikes on rides that are not in the Gear tab (see the end of the gear tab):")
+        for u in out.unregistered:
+            print(f"  {u}")
+    if out.sheet_skipped == "dry run":
+        print(f"Google Sheet: dry run, would write {out.sheet_rows} rows; nothing sent")
+    elif out.sheet_skipped:
+        print(f"Google Sheet: skipped ({out.sheet_skipped})")
+    else:
+        print(f"Google Sheet: {out.sheet_rows} rows in tab {settings.gear_sheet_tab!r}")
     for e in out.errors:
         print(e, file=sys.stderr)
     return 1 if out.errors else 0
@@ -506,6 +545,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true", help="count the sheet rows, send nothing")
     p.add_argument("--force", action="store_true", help="read every session's intervals again")
     p.set_defaults(func=cmd_lactate)
+
+    p = sub.add_parser("gear", help="gear use and service status, to the shared sheet")
+    p.add_argument("--dry-run", action="store_true", help="count the sheet rows, send nothing")
+    p.set_defaults(func=cmd_gear)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
     p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")

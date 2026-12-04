@@ -77,6 +77,8 @@ class FakeGoogle:
         )
 
     def _range(self, rng: str):
+        if "!" not in rng:  # the whole tab
+            return rng.strip("'"), 1, 1, 10**6, 200
         m = _CELL.match(rng)
         assert m, rng
         tab, c1, r1, c2, r2 = m[1], _col(m[2]), int(m[3]), m[4], m[5]
@@ -108,6 +110,9 @@ class FakeGoogle:
                     del cells[k]
                 return httpx.Response(200, json={})
             if request.method == "GET":
+                if request.url.params.get("valueRenderOption") == "UNFORMATTED_VALUE":
+                    assert request.url.params["dateTimeRenderOption"] == "SERIAL_NUMBER"
+                c2 = min(c2, max([k[1] for k in cells] or [0]))
                 rows = [
                     [cells.get((r, c), "") for c in range(c1, c2 + 1)]
                     for r in range(r1, min(r2, max([k[0] for k in cells] or [0])) + 1)

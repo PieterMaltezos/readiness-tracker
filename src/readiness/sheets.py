@@ -7,12 +7,13 @@ The spreadsheet must be shared with the account's email address as Editor.
 
 Calls (Sheets API discovery document, revision 20261126):
   GET  v4/spreadsheets/{id}?fields=...            find the tab, its sheetId and size
-  GET  v4/spreadsheets/{id}/values/{range}        read the header row
+  GET  v4/spreadsheets/{id}/values/{range}        read the header row, or a tab the
+                                                  team keeps (UNFORMATTED_VALUE)
   POST v4/spreadsheets/{id}:batchUpdate           size, frozen header, formats
   PUT  v4/spreadsheets/{id}/values/{range}        write, valueInputOption=RAW
   POST v4/spreadsheets/{id}/values/{range}:clear  rows left over from a longer run
 
-Safety: the tool only writes the one tab it is configured for, never creates or
+Safety: the tool only writes the tabs it is configured for, never creates or
 deletes tabs, and refuses a tab that holds anything but its own table.
 RAW input means a comment starting with "=" stays text, never a formula.
 """
@@ -158,8 +159,16 @@ class Sheets:
         )
         return {s["properties"]["title"]: s["properties"] for s in meta.get("sheets", [])}
 
-    def values(self, rng: str) -> list[list]:
-        r = self._send("GET", f"{API}{self.id}/values/{quote(rng, safe='')}", "read the tab")
+    def values(self, rng: str, raw: bool = False) -> list[list]:
+        """raw: numbers as numbers and dates as serials, whatever the sheet's locale."""
+        params = (
+            {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "SERIAL_NUMBER"}
+            if raw
+            else None
+        )
+        r = self._send(
+            "GET", f"{API}{self.id}/values/{quote(rng, safe='')}", "read the tab", params=params
+        )
         return r.get("values", [])
 
     def batch_update(self, requests: list[dict]) -> None:
@@ -280,3 +289,10 @@ def write_table(
     sheets.update(a1(tab, f"A1:{col(width)}{n}"), values)
     sheets.clear(a1(tab, f"A{n + 1}:{col(width)}"))
     return len(rows)
+
+
+def read_tab(sheets: Sheets, tab: str) -> list[list]:
+    """All values of a tab, read only."""
+    if tab not in sheets.tabs():
+        raise SheetsError(f"no tab named {tab!r} in the spreadsheet")
+    return sheets.values(a1(tab), raw=True)

@@ -27,8 +27,11 @@ from readiness.app.data import (
     WeekView,
     load,
     load_team,
+    team_kit,
 )
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
+from readiness.model.gear import STATUS_STYLE as GEAR_STATUS
+from readiness.model.gear import GearUse
 from readiness.model.load import LoadSummary
 from readiness.model.monitor import EnergySummary
 from readiness.model.power import DURATIONS, PowerProfile
@@ -753,6 +756,73 @@ def _why(r: TeamRow, as_of: date) -> str:
     return " · ".join(parts)
 
 
+def _gear_cell(g: tuple[int, int] | None) -> str:
+    if g is None:
+        return "–"
+    overdue, soon = g
+    parts = []
+    if overdue:
+        parts.append(f"🔴 {overdue} overdue")
+    if soon:
+        parts.append(f"🟠 {soon} due")
+    return " · ".join(parts) or "✓"
+
+
+def gear_table(uses: list[GearUse], with_athlete: bool = False) -> None:
+    rows = []
+    for u in uses:
+        i = u.item
+        on_bike = i.is_bike or bool(i.bike)
+        every, since_service = [], []
+        if i.service_km:
+            every.append(f"{i.service_km:,.0f} km")
+            if on_bike:
+                since_service.append(f"{u.km_since_service:,.0f} km")
+        if i.service_days:
+            every.append(f"{i.service_days} days")
+            if u.days_since_service is not None:
+                since_service.append(f"{u.days_since_service} days")
+        rows.append(
+            {
+                "Status": f"{GEAR_STATUS[u.status][0]} {u.status}",
+                "Item": i.item,
+                "Type": i.type,
+                "Bike": i.bike or "",
+                "Used": "" if u.used is None else f"{u.used:.0%}",
+                "Since service": " · ".join(since_service),
+                "Service every": " · ".join(every),
+                "km": f"{u.km:,.0f}" if on_bike else "",
+                "Rides": str(u.rides) if on_bike else "",
+                "Last ride": f"{u.last_ride:%-d %b %Y}" if u.last_ride else "",
+                "Serial": i.serial or "",
+                "Check": "; ".join(u.notes),
+            }
+        )
+    df = pd.DataFrame(rows)
+    df = df.loc[:, (df != "").any() | df.columns.isin(["Status", "Item", "Type"])]
+    st.dataframe(df, hide_index=True, width="stretch")
+
+
+def gear_section(data: DashboardData) -> None:
+    st.subheader("Gear")
+    if not data.gear:
+        st.write("Nothing for this athlete in the gear register.")
+        return
+    gear_table(data.gear)
+    st.caption(
+        "From the Gear tab of the shared sheet and the bike on each ride. With several "
+        "wheels or tyres on a bike, a ride counts for the one whose short name is in the "
+        "athlete's comment; indoor rides do not count for wheels and tyres."
+    )
+
+
+def team_kit_section(uses: list[GearUse]) -> None:
+    if not uses:
+        return
+    st.markdown("**Team equipment**")
+    gear_table(uses)
+
+
 def team_table(rows: list[TeamRow], as_of: date) -> None:
     out = []
     for r in rows:
@@ -777,6 +847,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
                 "Last 7 days": f"{ls.hours_7d:.1f} h · {ls.load_7d:.0f}" if ls.available else "–",
                 "CP": _cp_cell(r.power),
                 "Next race": _race_cell(r.season),
+                "Gear": _gear_cell(r.gear),
                 "Feel · notes": feel,
                 "Carbs yday": _carbs_yday(r.energy),
             }
@@ -841,6 +912,7 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         "Form is (fitness − fatigue) as % of fitness. Last 7 days: hours · load. "
         "CP: critical power over the last 6 weeks (change vs the 6 weeks before). "
         "Next race: priority, when, and readiness on race morning. "
+        "Gear: items overdue or due soon for service. "
         "Rough: sessions felt poor or weak, or "
         "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
         "Load, health, comments and nutrition are context; they do not change the "
@@ -901,44 +973,52 @@ def report_button(
     )
 
 
-def _refresh_lactate(args: argparse.Namespace, athletes: list[Athlete]) -> None:
-    """Runs before the next page load, while no read connection is open."""
+def _refresh_sheets(args: argparse.Namespace, athletes: list[Athlete]) -> None:
+    """Runs before the next page load, while no read connection is open. Gear first,
+    so the lactate rows show the kit from the newest register."""
     import httpx
 
-    from readiness.lactate import refresh
+    from readiness.gear import refresh as refresh_gear
+    from readiness.lactate import refresh as refresh_lactate
 
     settings = Settings()
+    now = datetime.now(UTC)
     try:
         with httpx.Client(timeout=30) as http, _writable(args) as db:
-            out = refresh(settings, db, athletes, http, datetime.now(UTC), sync_comments=True)
+            g = refresh_gear(settings, db, athletes, http, now)
+            lac = refresh_lactate(settings, db, athletes, http, now, sync_comments=True)
     except duckdb.Error:
-        st.session_state.lactate_msg = (
+        st.session_state.sheets_msg = (
             "error",
             "The morning job (or another dashboard tab) is using the database. "
             "Try again in a minute.",
         )
         return
-    done = f"{out.readings} readings"
-    if out.sheet_skipped is None and out.sheet_rows is not None:
-        done += f" written to the tab {settings.lactate_sheet_tab}"
-    else:
-        done += f"; Google Sheet skipped ({out.sheet_skipped})"
-    if out.errors:
-        st.session_state.lactate_msg = ("error", done + ".  \n" + "  \n".join(out.errors))
-    else:
-        st.session_state.lactate_msg = ("success", done + ".")
+
+    def said(rows: int | None, skipped: str | None, tab: str) -> str:
+        return f"{rows} rows in {tab}" if skipped is None else f"{tab} skipped ({skipped})"
+
+    lines = [
+        f"Lactate: {lac.readings} readings, "
+        + said(lac.sheet_rows, lac.sheet_skipped, settings.lactate_sheet_tab),
+        f"Gear: {g.items} items, " + said(g.sheet_rows, g.sheet_skipped, settings.gear_sheet_tab),
+        *(f"{settings.gear_register_tab} tab, {p}" for p in g.problems),
+    ]
+    errors = lac.errors + g.errors
+    kind = "error" if errors else "warning" if g.problems else "success"
+    st.session_state.sheets_msg = (kind, "  \n".join(lines + errors))
 
 
-def lactate_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
+def sheets_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
     settings = Settings()
-    if not (args.fixtures or settings.lactate_sheet_id):
+    if not (args.fixtures or settings.lactate_sheet_id or settings.gear_sheet):
         return
     left, right = st.columns([1, 3], vertical_alignment="center")
     left.button(
-        "Refresh lactate sheet",
+        "Refresh sheets",
         icon=":material/sync:",
         disabled=args.fixtures,
-        on_click=_refresh_lactate,
+        on_click=_refresh_sheets,
         args=(args, athletes),
     )
     if args.fixtures:
@@ -946,13 +1026,13 @@ def lactate_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
     else:
         url = f"https://docs.google.com/spreadsheets/d/{settings.lactate_sheet_id}/edit"
         right.caption(
-            "Reads new comments, adds power, HR and core temperature from intervals.icu, "
-            f"and rewrites the tab [{settings.lactate_sheet_tab}]({url}). The morning job "
-            "does this daily."
+            f"Reads the [{settings.gear_register_tab}]({url}) tab and new comments and rides, "
+            f"then rewrites {settings.lactate_sheet_tab} and {settings.gear_sheet_tab}. "
+            "The morning job does this daily."
         )
-    msg = st.session_state.pop("lactate_msg", None)
+    msg = st.session_state.pop("sheets_msg", None)
     if msg:
-        (st.success if msg[0] == "success" else st.error)(msg[1])
+        {"success": st.success, "warning": st.warning, "error": st.error}[msg[0]](msg[1])
 
 
 # --- page ---------------------------------------------------------------------------------
@@ -1239,6 +1319,10 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
                 "Days without a nutrition entry stay empty."
             )
 
+    if data.gear:  # hidden for athletes with nothing in the register
+        st.divider()
+        gear_section(data)
+
     st.divider()
     st.header("Last 8 weeks")
     if not data.trends:
@@ -1311,8 +1395,9 @@ def _page(
     if choice == TEAM:
         st.query_params.pop("athlete", None)
         team_page(load_team(db, athletes, rules, as_of), as_of)
+        team_kit_section(team_kit(db, as_of))
         report_button(args, athletes, rules, as_of)
-        lactate_button(args, athletes)
+        sheets_button(args, athletes)
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id

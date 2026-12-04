@@ -129,8 +129,8 @@ def test_export_workbook(db, tmp_path):
         "Power (W)",
     )
     assert rows[1][1:7] == ("Rider B", "Tempo blocks", 1, 1, 1.7, None)
-    assert rows[1][13] == "https://intervals.icu/activities/a1"
-    assert wb["Readings"]["N2"].hyperlink.target == rows[1][13]
+    assert rows[1][16] == "https://intervals.icu/activities/a1"
+    assert wb["Readings"]["Q2"].hyperlink.target == rows[1][16]
     per = list(wb["Per session"].iter_rows(values_only=True))
     assert per[0] == ("Date", "Athlete", "Session", "Block 1", "Block 2", "Block 5", "Highest")
     # 28 (implausible) and the doubted 4.0 are left out; the repeat shows as the mean

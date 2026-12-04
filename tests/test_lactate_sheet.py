@@ -199,9 +199,9 @@ def test_write_table_fills_only_its_tab(google, tmp_path):
     assert write_table(s, "Automated_lactate", sheet_columns(), rows, note="Updated now") == 3
     grid = google.grid("Automated_lactate")
     assert grid[0][:6] == ["Date", "Athlete", "Session", "Block", "Measurement", "Lactate (mmol/L)"]
-    assert grid[0][14] == "Updated now"
+    assert grid[0][17] == "Updated now"
     assert grid[1][:6] == [46346, "Rider B", "LT1 - 2 x 20m", 1, 1, 1.6]  # 2026-11-20
-    assert grid[2][6] == 300 and grid[2][11] == "power as written"
+    assert grid[2][6] == 300 and grid[2][14] == "power as written"
     assert google.grid("data collection") == [["manual"]]  # untouched
     assert google.tokens_issued == 1
     frozen = google.requests[0]["updateSheetProperties"]
@@ -217,8 +217,8 @@ def test_write_table_fills_only_its_tab(google, tmp_path):
 
 def test_formula_text_stays_text(google, tmp_path):
     s = _sheets(google, tmp_path)
-    write_table(s, "Automated_lactate", sheet_columns(), [[None] * 12 + ["=IMPORTXML(x)", "u"]])
-    assert google.grid("Automated_lactate")[1][12] == "=IMPORTXML(x)"  # sent with RAW
+    write_table(s, "Automated_lactate", sheet_columns(), [[None] * 15 + ["=IMPORTXML(x)", "u"]])
+    assert google.grid("Automated_lactate")[1][15] == "=IMPORTXML(x)"  # sent with RAW
 
 
 def test_refuses_tab_with_other_data(google, tmp_path):

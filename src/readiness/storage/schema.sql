@@ -349,3 +349,49 @@ CREATE TABLE IF NOT EXISTS lactate_block (
     core_end_c   DOUBLE,                   -- over its last minute
     PRIMARY KEY (athlete_id, activity_id, block)
 );
+
+-- Gear. The register is the team's own Gear tab in the shared sheet, copied here
+-- on each read (rewritten as a whole). Rides carry the bike they were on.
+CREATE TABLE IF NOT EXISTS gear_item (
+    row_no        INTEGER NOT NULL PRIMARY KEY,  -- row in the Gear tab
+    athlete       VARCHAR NOT NULL,              -- athlete id, or 'team'
+    item          VARCHAR NOT NULL,
+    type          VARCHAR NOT NULL,
+    bike          VARCHAR,                       -- item name of the bike it is fitted to
+    ride_name     VARCHAR,                       -- for bikes: its name on rides
+    short_name    VARCHAR,                       -- the word an athlete writes to pick it
+    since         DATE,
+    until         DATE,
+    last_service  DATE,
+    start_km      DOUBLE,
+    service_km    DOUBLE,
+    service_days  INTEGER,
+    serial        VARCHAR,
+    notes         VARCHAR,
+    read_at       TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS intervals_bike (       -- the athlete's bikes, id -> name
+    athlete_id  VARCHAR NOT NULL,
+    gear_id     VARCHAR NOT NULL,
+    name        VARCHAR,
+    PRIMARY KEY (athlete_id, gear_id)
+);
+
+CREATE TABLE IF NOT EXISTS gear_ride (
+    athlete_id   VARCHAR NOT NULL,
+    activity_id  VARCHAR NOT NULL,
+    date         DATE    NOT NULL,
+    sport        VARCHAR,
+    indoor       BOOLEAN NOT NULL,
+    gear_id      VARCHAR,
+    distance_km  DOUBLE,
+    moving_h     DOUBLE,
+    PRIMARY KEY (athlete_id, activity_id)
+);
+
+CREATE TABLE IF NOT EXISTS gear_sync (           -- how far back rides were read
+    athlete_id  VARCHAR NOT NULL PRIMARY KEY,
+    oldest      DATE    NOT NULL,
+    synced_at   TIMESTAMPTZ NOT NULL
+);

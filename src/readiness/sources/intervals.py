@@ -212,6 +212,29 @@ def parse_activity(athlete_id: str, a: dict) -> dict:
     }
 
 
+INDOOR_SPORTS = {"VirtualRide", "VirtualRun"}
+GEAR_FIELDS = "id,start_date_local,type,distance,moving_time,gear,trainer"
+GEAR_OVERLAP_DAYS = 14
+GEAR_MAX_YEARS = 3
+
+
+def parse_gear_ride(athlete_id: str, a: dict) -> dict | None:
+    """A ride with its bike. Activities synced from Strava carry no data (no type)."""
+    if not a.get("type") or not a.get("start_date_local"):
+        return None
+    dist, secs = a.get("distance"), a.get("moving_time")
+    return {
+        "athlete_id": athlete_id,
+        "activity_id": str(a["id"]),
+        "date": date.fromisoformat(a["start_date_local"][:10]),
+        "sport": a["type"],
+        "indoor": bool(a.get("trainer")) or a["type"] in INDOOR_SPORTS,
+        "gear_id": (a.get("gear") or {}).get("id"),
+        "distance_km": None if dist is None else float(dist) / 1000,
+        "moving_h": None if secs is None else secs / 3600,
+    }
+
+
 def parse_message(
     athlete_id: str, intervals_id: str, m: dict, activity_id: str | None = None
 ) -> dict | None:
@@ -489,6 +512,44 @@ class IntervalsIngest:
         self.db.upsert("intervals_message", rows)
         if backfill:
             self.db.set_sync_state(self.athlete_id, SOURCE, MESSAGE_BACKFILL_STATE, self.now())
+        return len(rows)
+
+    def sync_gear(self, oldest: date) -> int:
+        """Bikes (id -> name, from the profile) and rides with their bike, back to
+        `oldest` (at most GEAR_MAX_YEARS). Later runs read the last two weeks, unless
+        the register now reaches further back."""
+        today = self._today()
+        oldest = max(oldest, today.replace(year=today.year - GEAR_MAX_YEARS))
+        prof = self.api.profile(self.intervals_id)
+        bikes = [
+            {"athlete_id": self.athlete_id, "gear_id": str(b["id"]), "name": b.get("name")}
+            for b in (prof.get("bikes") or [])
+            if b.get("id")
+        ]
+        self.db.upsert("intervals_bike", bikes)  # kept when a bike is retired there
+        state = self.db.query(
+            "SELECT oldest FROM gear_sync WHERE athlete_id = ?", [self.athlete_id]
+        )
+        if state and state[0]["oldest"] <= oldest:
+            start = today - timedelta(days=GEAR_OVERLAP_DAYS)
+            reach = state[0]["oldest"]
+        else:
+            start = reach = oldest
+        acts = self.api.get(
+            f"/athlete/{self.intervals_id}/activities",
+            "read rides",
+            oldest=start.isoformat(),
+            newest=today.isoformat(),
+            fields=GEAR_FIELDS,
+        )
+        rows = [r for a in acts if (r := parse_gear_ride(self.athlete_id, a))]
+        self.db.con.execute(  # the window is complete: deleted rides disappear too
+            "DELETE FROM gear_ride WHERE athlete_id = ? AND date >= ?", [self.athlete_id, start]
+        )
+        self.db.upsert("gear_ride", rows)
+        self.db.upsert(
+            "gear_sync", [{"athlete_id": self.athlete_id, "oldest": reach, "synced_at": self.now()}]
+        )
         return len(rows)
 
     def sync_health(self) -> int:

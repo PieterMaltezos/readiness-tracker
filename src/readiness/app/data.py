@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
+from readiness.model.gear import TEAM, GearUse, gear
 from readiness.model.load import LoadSummary, load_summary
 from readiness.model.monitor import (
     Comment,
@@ -75,6 +76,7 @@ class DashboardData:
     weeks: list[WeekView] = field(default_factory=list)  # oldest first, this week last
     power: PowerProfile | None = None
     season: SeasonView | None = None
+    gear: list[GearUse] | None = None  # None: no gear register
 
     @property
     def this_week(self) -> WeekView | None:
@@ -156,6 +158,7 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         energy=energy(db, athlete.id, as_of, n_days=TREND_DAYS),
         power=power_profile(db, athlete.id, as_of) if athlete.intervals_id() else None,
         season=season(db, athlete.id, as_of, rules.races) if athlete.intervals_id() else None,
+        gear=g.current(athlete.id) if (g := gear(db, as_of)) else None,
     )
 
 
@@ -192,6 +195,7 @@ class TeamRow:
     rating: CoachRating | None = None  # this week's, or else last week's
     power: PowerProfile | None = None
     season: SeasonView | None = None
+    gear: tuple[int, int] | None = None  # (overdue, due soon); None: not in the register
 
     @property
     def rating_is_current(self) -> bool:
@@ -223,6 +227,7 @@ STATUS_ORDER = [Status.TALK_TO_COACH, Status.CAUTION, Status.INSUFFICIENT, Statu
 def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) -> list[TeamRow]:
     """Every athlete's day at a glance, the ones to look at first on top."""
     rows = []
+    g = gear(db, as_of)
     for a in athletes:
         has = registry.has_recovery(a)
         days = _days(db, a, rules, as_of, TEAM_DAYS)
@@ -253,6 +258,7 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
                 rating=latest(db, a.id, as_of),
                 power=power_profile(db, a.id, as_of),
                 season=season(db, a.id, as_of, rules.races),
+                gear=g.attention(a.id) if g and g.current(a.id) else None,
             )
         )
     rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))
@@ -266,3 +272,9 @@ STATUS_STYLE = {
     Status.TALK_TO_COACH.value: ("✕", "Talk to coach", "#dc3c3d"),
     Status.INSUFFICIENT.value: ("?", "Insufficient data", "#9c9c9c"),
 }
+
+
+def team_kit(db: Database, as_of: date) -> list[GearUse]:
+    """Team-owned items in the register (lactate meters, sensors, spare bikes)."""
+    g = gear(db, as_of)
+    return g.current(TEAM) if g else []

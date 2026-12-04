@@ -112,6 +112,10 @@ class LactateReading:
     core_end_c: float | None = None
     block_min: float | None = None
     intervals_note: str | None = None
+    # kit, from the gear register ("?" = several fitted and none named)
+    bike: str | None = None
+    wheels: str | None = None
+    tyres: str | None = None
 
     @property
     def power(self) -> float | None:
@@ -388,7 +392,23 @@ def readings(db: Database, athletes: list[Athlete]) -> list[LactateReading]:
             )
     out.sort(key=lambda x: (x.athlete, x.date))  # stable: keeps the order written
     _attach_blocks(db, {a.id: a.display_name for a in athletes}, out)
+    _attach_kit(db, athletes, out)
     return out
+
+
+def _attach_kit(db: Database, athletes: list[Athlete], rs: list[LactateReading]) -> None:
+    from readiness.model.gear import gear
+
+    g = gear(db, date.today())
+    if g is None:
+        return
+    ids = {a.display_name: a.id for a in athletes}
+    for r in rs:
+        kit = g.kit(ids.get(r.athlete, ""), r.activity_id)
+        if kit is not None:
+            r.bike = kit.bike
+            r.wheels = kit.parts.get("wheels")
+            r.tyres = kit.parts.get("tyres")
 
 
 # (title, number format, Excel width): the same columns in Excel and the shared sheet
@@ -404,6 +424,9 @@ COLUMNS = [
     ("Core temp avg (°C)", "0.00", 17),
     ("Core temp end (°C)", "0.00", 17),
     ("Block (min)", "0", 11),
+    ("Bike", None, 18),
+    ("Wheels", None, 16),
+    ("Tyres", None, 16),
     ("Check", None, 32),
     ("Comment", None, 40),
     ("Activity", None, 40),
@@ -424,6 +447,9 @@ def reading_row(r: LactateReading) -> list:
         r.core_avg_c,
         r.core_end_c,
         r.block_min,
+        r.bike,
+        r.wheels,
+        r.tyres,
         r.notes,
         r.comment,
         ACTIVITY_URL.format(r.activity_id),

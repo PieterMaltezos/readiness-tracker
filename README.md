@@ -315,11 +315,53 @@ of a Google Sheet, through a Google Cloud service account (a robot account):
 4. `uv run readiness lactate --dry-run`, then `uv run readiness lactate`.
 
 The tool rewrites that tab only (after each morning run, and on **Refresh
-lactate sheet** on the team page). It never creates, renames or deletes tabs,
+sheets** on the team page). It never creates, renames or deletes tabs,
 never touches the other tabs, and refuses a tab that holds anything but its own
 table. Typing in the tab is overwritten: correct the comment or the intervals in
 intervals.icu instead. Cells are written as plain values, so a comment starting
 with `=` never becomes a formula.
+
+### Gear
+
+```bash
+uv run readiness gear             # read the Gear tab and rides, fill Automated_gear
+uv run readiness gear --dry-run   # count the rows, send nothing
+```
+
+The team keeps a **register** in a `Gear` tab of the shared sheet: one row per
+bike, part or piece of kit. The tool only reads it. Columns (any order; Dutch
+names such as Naam, Renner, Fiets, Sinds also work):
+
+| Column | Needed | Meaning |
+|---|---|---|
+| Item | yes | a name, e.g. `Aeroad`, `Chain #3`, `Zipp 404`, `Lactate Pro #1` |
+| Type | yes | `bike`, `wheels`, `tyres`, `chain`, `cassette`, or anything else (`power meter`, `CORE sensor`, `lactate meter`) |
+| Athlete | yes | the athlete's name as in `athletes.yaml`, or `team` |
+| Bike | for parts | the Item name of the bike it is fitted to |
+| Ride name | for bikes | the bike's name on rides (Garmin or Strava), or its id (`b123…`) if it has no name; default: Item |
+| Short name | when several | the word an athlete writes in a comment to pick these wheels or tyres, e.g. `60mm` |
+| Since / Until | | fitted on / removed on (empty: still fitted) |
+| Last service | | counting for the service interval restarts here |
+| Start km | | km already on it when fitted |
+| Service km / Service days | | the service or replacement interval |
+| Serial, Notes | | anything |
+
+A ride counts for a bike when the ride's bike matches its Ride name, and for every
+part fitted to that bike on that day. **If a bike has one set of wheels (or
+tyres), every ride counts for it.** With several, the athlete's comment on the
+ride picks one by its short name ("met de 60mm"); without it the ride counts for
+none of them and the Check column says how many. Indoor rides (trainer, Zwift)
+do not count for wheels and tyres. Replace a part by filling in Until on the old
+row and adding a new row.
+
+The tool writes `Automated_gear` (the tab must exist): per item the status
+(🔴 overdue, 🟠 due soon from 90%, 🟢 ok), km and days since service, km total,
+hours, rides and last ride. Bikes seen on rides in the last year that are not in
+the register are listed at the end, with what to put in Ride name. The dashboard
+shows gear on the athlete page, a Gear column in the team table and the team's own
+equipment. Bike, wheels and tyres also appear in the lactate rows. Rides are read
+back to the oldest Since date (at most 3 years), then the last two weeks daily.
+**Refresh sheets** on the team page does gear and lactate in one go.
 
 ## Configuration
 

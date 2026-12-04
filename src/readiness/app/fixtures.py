@@ -99,7 +99,63 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
         if athlete.intervals_athlete_id:
             _load_intervals(db, athlete)
     _fixture_ratings(db)
+    _fixture_gear(db)
     return db
+
+
+FIXTURE_GEAR = [  # the Gear tab as the team would fill it in (synthetic)
+    ["Item", "Type", "Athlete", "Bike", "Ride name", "Short name", "Since", "Until"]
+    + ["Last service", "Start km", "Service km", "Service days", "Serial"],
+    ["Tarmac", "bike", "Rider B", "", "Tarmac SL8", "", "2025-03-01", ""]
+    + ["2025-12-01", "", "", "365", "WSBC-0001"],
+    ["Chain #1", "chain", "Rider B", "Tarmac", "", "", "2025-03-01", "2026-08-01"]
+    + ["", "", "3000", "", ""],
+    ["Chain #2", "chain", "Rider B", "Tarmac", "", "", "2026-08-01", ""] + ["", "", "2500", "", ""],
+    ["Alpinist CLX", "wheels", "Rider B", "Tarmac", "", "", "2025-03-01", ""] + [""] * 5,
+    ["GP5000 S TR", "tyres", "Rider B", "Tarmac", "", "", "2026-06-01", ""]
+    + ["", "800", "5000", "", ""],
+    ["Venge", "bike", "Rider A", "", "Venge Pro", "", "2024-05-01", ""]
+    + ["2026-10-01", "", "", "365", ""],
+    ["Chain", "chain", "Rider A", "Venge", "", "", "2026-09-15", ""] + ["", "", "3000", "", ""],
+    ["Training wheels", "wheels", "Rider A", "Venge", "", "alu", "2024-05-01", ""] + [""] * 5,
+    ["Race wheels", "wheels", "Rider A", "Venge", "", "60mm", "2026-04-01", ""] + [""] * 5,
+    ["Lactate Pro 2 #1", "lactate meter", "team", "", "", "", "2026-03-01", ""]
+    + ["", "", "", "180", "LP2-1043"],
+    ["CORE sensor #3", "core sensor", "team", "", "", "", "2026-09-01", ""] + [""] * 4 + ["C-3"],
+]
+
+
+def _fixture_gear(db: Database) -> None:
+    """The register above, and every synthetic ride on the athlete's bike."""
+    from readiness.model.gear import parse_register, store_register
+
+    items, problems = parse_register(FIXTURE_GEAR, fixture_roster())
+    assert not problems, problems
+    at = datetime.combine(FIXTURE_AS_OF, time(6), UTC)
+    store_register(db, items, at)
+    bikes = {"rider_b": ("b-tarmac", "Tarmac SL8"), "rider_a": ("b-venge", "Venge Pro")}
+    db.upsert(
+        "intervals_bike",
+        [{"athlete_id": a, "gear_id": g, "name": n} for a, (g, n) in bikes.items()],
+    )
+    rides = []
+    for r in db.query("SELECT * FROM intervals_activity WHERE moving_min > 0"):
+        if r["athlete_id"] not in bikes or "Ride" not in (r["sport"] or ""):
+            continue
+        hours = r["moving_min"] / 60
+        rides.append(
+            {
+                "athlete_id": r["athlete_id"],
+                "activity_id": r["activity_id"],
+                "date": r["date"],
+                "sport": r["sport"],
+                "indoor": r["sport"] == "VirtualRide",
+                "gear_id": bikes[r["athlete_id"]][0],
+                "distance_km": round(hours * 31, 1),
+                "moving_h": hours,
+            }
+        )
+    db.upsert("gear_ride", rides)
 
 
 FIXTURE_RATINGS = [  # (athlete, week, rating, note)
