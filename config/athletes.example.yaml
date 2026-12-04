@@ -10,6 +10,7 @@ athletes:
     notifier: none                # none | intervals_note (daily note in intervals.icu)
     sleep_need_hours: 8.0         # fallback when the recovery source gives no sleep need
     # intervals_athlete_id: i123456  # or READINESS_ATHLETE_ME__INTERVALS_ATHLETE_ID
+    # home: "Gent, Belgium"        # for the weather: a place name or [51.05, 3.72]
 
   # An athlete you coach in intervals.icu (`readiness athletes --add` writes these).
   - id: rider_a
@@ -20,3 +21,9 @@ athletes:
     plan_source: intervals
     notifier: none
     sleep_need_hours: 8.0
+
+# Where races are, for race-day weather: a part of the race name (any case) ->
+# place name or [latitude, longitude]. Races without a match show no weather.
+# race_places:
+#   omloop: "Ninove, Belgium"
+#   kuurne: [50.85, 3.28]

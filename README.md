@@ -89,6 +89,12 @@ Athletes come in two ways:
   stream, once per ride: intervals.icu has fatigued curves too, but only once each
   athlete sets the thresholds in their own settings, which this tool never
   writes. The team table shows the CP drop over the last 6 weeks. Context only.
+- **Weather** (Open-Meteo): for today's training and the next 7 days at the
+  athlete's home, and for races (a place per race in `config/athletes.yaml`):
+  temperature and feels-like, rain, wind and gusts, air quality, with flags (hot,
+  cold, wet, windy, poor air; thresholds in `config/rules.yaml`). Sessions have no
+  start time in the plan, so 10:00 is assumed for the planned duration. The team
+  table shows today's. Context only.
 - **Coach rating**: once a week you rate each athlete green (on track), amber
   (watch) or red (concern) with a short note. It sits next to the automatic daily
   status, never changes it, and is kept per week as history. It is stored only
@@ -119,8 +125,8 @@ Athletes come in two ways:
 | 12 | Weekly coach report | done, verified on real data |
 | – | Lactate sheet (Google Sheets) and gear from intervals.icu | done, verified on real data |
 | 13 | Fresh vs fatigued power (durability) | done, verified on real data |
-| 14 | Weather (Open-Meteo) for sessions and races | next |
-| 15 | Equipment for conditions, incident log, tyre pressure for today's session | planned |
+| 14 | Weather (Open-Meteo) for sessions and races | done; Open-Meteo checked live from the cloud only for places and air quality (the forecast's daily limit was used up on the shared IP) |
+| 15 | Equipment for conditions, incident log, tyre pressure for today's session | next |
 
 ## Setup
 
@@ -333,6 +339,21 @@ table. Typing in the tab is overwritten: correct the comment or the intervals in
 intervals.icu instead. Cells are written as plain values, so a comment starting
 with `=` never becomes a formula.
 
+### Weather
+
+```bash
+uv run readiness weather          # read the weather for homes and races now
+```
+
+The morning job does this too. Set a `home:` per athlete in `config/athletes.yaml`
+(a place name Open-Meteo can find, or `[latitude, longitude]`), and optionally
+`race_places:` to give races a place by part of their name (see
+`config/athletes.example.yaml`). Place names are looked up once. Weather is kept
+from 92 days back (first run) to 16 days ahead, so races further out show when
+their forecast starts. Open-Meteo's free API is for **non-commercial use** (under
+10,000 calls a day; this tool makes two per place per run); its data is CC BY 4.0
+and credited on the dashboard. With a paid plan, set `READINESS_OPEN_METEO_API_KEY`.
+
 ### Fatigued power
 
 ```bash
@@ -379,15 +400,15 @@ account you coach, or your own: set `READINESS_TEAM_GEAR_ATHLETE` to its id. It
 shows on the team page.
 
 Rides with their bike are read back a year on the first run, then the last two
-weeks daily. **Refresh gear and lactate** on the team page reads both now.
+weeks daily. **Refresh gear, lactate and weather** on the team page reads all three now.
 
 ## Configuration
 
 | File | Holds | Committed |
 |---|---|---|
 | `.env` | client ID and secret, API key, feed URLs, paths | no |
-| `config/athletes.yaml` | athletes, timezone, which sources each one has | no |
-| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets, fatigued-power thresholds | yes |
+| `config/athletes.yaml` | athletes, timezone, sources, home and race places for the weather | no |
+| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets, fatigued-power and weather thresholds | yes |
 | `data/` | database, weekly reports, lactate.xlsx, OAuth tokens (mode 0600), Google key | no |
 
 Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example
@@ -413,6 +434,9 @@ Feed URLs, tokens and secrets are never logged or printed. Development uses the
 synthetic fixtures in `tests/fixtures/` (regenerate with
 `uv run python scripts/make_fixtures.py`). Before adding another athlete: written
 consent, the minimum data, deletion on request, and separate access per athlete.
+
+Open-Meteo only receives coordinates rounded to 0.1 degree (about 10 km) and the
+place names you write in `config/athletes.yaml`; never names, ids or health data.
 
 ## Development
 

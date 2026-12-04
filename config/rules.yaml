@@ -44,3 +44,19 @@ fatigue:
   # reached each of these (kJ). 1 to 3 values. Changing them works every ride of
   # the last 12 months out again on the next sync.
   after_kj: [1000, 2000]
+
+weather:
+  # Weather is context only. Sessions have no start time in the plan, so the
+  # session is assumed to start at session_start, for its planned duration
+  # (session_minutes when none is planned). Races: race_start for race_minutes.
+  session_start: "10:00"
+  session_minutes: 120
+  race_start: "11:00"
+  race_minutes: 240
+  hot_c: 25            # feels-like at or above: hot (very_hot_c: very hot)
+  very_hot_c: 30
+  cold_c: 5            # feels-like at or below: cold
+  wet_mm: 0.5          # rain in the window at or above, or
+  wet_chance_pct: 60   # this chance of rain in any hour: wet
+  windy_gust_kmh: 50
+  poor_air_aqi: 60     # European AQI: 60-80 poor

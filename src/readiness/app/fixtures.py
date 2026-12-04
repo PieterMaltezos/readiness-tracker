@@ -142,7 +142,72 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
             _load_intervals(db, athlete)
     _fixture_ratings(db)
     _fixture_gear(db)
+    _fixture_weather(db)
     return db
+
+
+FIXTURE_HOME = ("51.0,3.7", "Gent, Belgium")  # synthetic places, made-up weather
+FIXTURE_RACE_PLACES = {
+    "Club race": ("50.8,3.3", "Kortrijk, Belgium"),
+    "Cyclocross": ("51.2,4.4", "Antwerpen, Belgium"),
+}
+
+
+def _fixture_weather(db: Database) -> None:
+    """Riders A to C train from the same town (you have no home set, to show the
+    hint); their club race has its own place. Hourly weather from 20 Nov to 14 Dec:
+    a cold front with rain on the fixture day, a windy race day, then dry and mild."""
+    import math
+    import random
+
+    links = []
+    for a in fixture_roster():
+        if a.id == "me":
+            continue
+        links.append({"athlete_id": a.id, "kind": "home", "ref": "", **_place(*FIXTURE_HOME)})
+    for r in db.query("SELECT athlete_id, event_id, name FROM intervals_race"):
+        if r["name"] in FIXTURE_RACE_PLACES:
+            place = _place(*FIXTURE_RACE_PLACES[r["name"]])
+            links.append(
+                {"athlete_id": r["athlete_id"], "kind": "race", "ref": str(r["event_id"]), **place}
+            )
+    db.upsert("weather_link", links)
+    now = datetime(2026, 11, 29, 6, tzinfo=UTC)
+    rows = []
+    keys = [FIXTURE_HOME[0]] + [k for k, _ in FIXTURE_RACE_PLACES.values()][:1]
+    for n, key in enumerate(keys):
+        rnd = random.Random(n)
+        t = datetime(2026, 11, 20, tzinfo=UTC)
+        while t < datetime(2026, 12, 15, tzinfo=UTC):
+            day = (t.date() - FIXTURE_AS_OF).days
+            temp = 7 + 4 * math.sin((t.hour - 9) / 24 * 2 * math.pi) + 0.3 * day
+            rain = day == 0 and 8 <= t.hour <= 15
+            windy = day == 7
+            wind = (38 if windy else 15) + rnd.uniform(-4, 4)
+            rows.append(
+                {
+                    "place_key": key,
+                    "time": t,
+                    "temp_c": round(temp, 1),
+                    "feels_c": round(temp - (5 if windy or rain else 2), 1),
+                    "humidity": 90.0 if rain else 75.0,
+                    "precip_mm": 0.6 if rain else 0.0,
+                    "precip_pct": 85.0 if rain else 10.0,
+                    "code": 63 if rain else 3 if day % 3 else 1,
+                    "wind_kmh": round(wind, 1),
+                    "gust_kmh": round(wind * 1.7, 1),
+                    "wind_dir": 240.0,
+                    "aqi": 25.0 + 10 * (day % 4),
+                    "pm2_5": 8.0,
+                    "fetched_at": now,
+                }
+            )
+            t += timedelta(hours=1)
+    db.upsert("weather_hour", rows)
+
+
+def _place(key: str, label: str) -> dict:
+    return {"place_key": key, "label": label}
 
 
 def _rem(rid, name, distance=None, used=None, days=None, days_used=None, snooze=None):

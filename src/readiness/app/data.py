@@ -25,6 +25,7 @@ from readiness.model.power import PowerProfile, power_profile
 from readiness.model.rating import CoachRating, latest, ratings, week_start
 from readiness.model.rules import Level, Readiness, Status, evaluate
 from readiness.model.season import SeasonView, season
+from readiness.model.weather import Conditions, place_of, race_weather, session_weather
 from readiness.sources import registry
 from readiness.sources.base import PlannedSession, RecoveryDay
 from readiness.storage.db import Database
@@ -80,6 +81,10 @@ class DashboardData:
     season: SeasonView | None = None
     gear: list[GearItem] | None = None  # None: nobody has gear in intervals.icu
     unregistered_bikes: list[str] = field(default_factory=list)
+    weather_home: str | None = None  # the home place's label; None: not set up
+    weather_today: Conditions | None = None
+    weather_days: dict[date, Conditions] = field(default_factory=dict)  # the next days
+    race_weather: dict[int, tuple[str | None, Conditions | None]] = field(default_factory=dict)
 
     @property
     def this_week(self) -> WeekView | None:
@@ -146,7 +151,17 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         db, athlete, as_of + timedelta(days=1), as_of + timedelta(days=AHEAD_DAYS)
     )
     trends = trend_points(days, as_of, rules, athlete.sleep_need_hours) if has else []
+    home = place_of(db, athlete.id, "home")
+    weather_days = {}
+    for d in (as_of + timedelta(days=i) for i in range(AHEAD_DAYS + 1)):
+        mins = sum(s.duration_min or 0 for s in [*sessions_today, *upcoming] if s.date == d)
+        w = session_weather(db, athlete.id, d, mins or None, athlete.tz, rules.weather)
+        if w is not None:
+            weather_days[d] = w
     return DashboardData(
+        weather_home=home and home[1],
+        weather_today=weather_days.pop(as_of, None),
+        weather_days=weather_days,
         weeks=week_views(db, athlete.id, as_of, trends),
         athlete=athlete,
         as_of=as_of,
@@ -165,7 +180,15 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
             if power is not None
             else None
         ),
-        season=season(db, athlete.id, as_of, rules.races) if athlete.intervals_id() else None,
+        season=(
+            sv := season(db, athlete.id, as_of, rules.races) if athlete.intervals_id() else None
+        ),
+        race_weather={
+            r.race.event_id: race_weather(
+                db, athlete.id, r.race.event_id, r.race.date, athlete.tz, rules.weather
+            )
+            for r in (sv.races if sv else [])
+        },
         gear=g.current(athlete.id) if (g := gear(db, as_of)) else None,
         unregistered_bikes=[
             f"{u.label} ({u.rides} rides)" for u in (g.unregistered(athlete.id) if g else [])
@@ -208,6 +231,7 @@ class TeamRow:
     durability: tuple[int, float] | None = None  # (after kJ, CP drop %), last 6 weeks
     season: SeasonView | None = None
     gear: tuple[int, int] | None = None  # (overdue, due soon); None: no gear
+    weather: Conditions | None = None  # today's training window at home
 
     @property
     def rating_is_current(self) -> bool:
@@ -265,7 +289,7 @@ def load_team(
             TeamRow(
                 athlete=a,
                 today=today,
-                sessions_today=registry.planned(db, a, as_of, as_of),
+                sessions_today=(today_sessions := registry.planned(db, a, as_of, as_of)),
                 history=history,
                 latest_data=max(scored) if scored else None,
                 load=load_summary(db, a.id, as_of, upcoming, n_days=TEAM_DAYS),
@@ -278,6 +302,14 @@ def load_team(
                 power=(power := power_profile(db, a.id, as_of)),
                 durability=durability(db, a.id, as_of, rules.fatigue.after_kj, power).headline(),
                 season=season(db, a.id, as_of, rules.races),
+                weather=session_weather(
+                    db,
+                    a.id,
+                    as_of,
+                    sum(s.duration_min or 0 for s in today_sessions) or None,
+                    a.tz,
+                    rules.weather,
+                ),
                 gear=(
                     g.attention(a.id)
                     if g and a.id != team_gear_athlete and g.current(a.id)

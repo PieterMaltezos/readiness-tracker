@@ -342,6 +342,14 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 gout = refresh_gear(settings, db, athletes, http, datetime.now(UTC))
                 log.info("gear: %d items, %d rides read", gout.items, gout.rides_read)
                 failures += [f"gear: {e}" for e in gout.errors]
+                from readiness.weather import refresh as refresh_weather
+
+                wout = refresh_weather(
+                    settings, db, load_athletes(settings.athletes_file), http, datetime.now(UTC)
+                )
+                log.info("weather: %d places, %d hours", wout.places, wout.hours)
+                failures += [f"weather: {e}" for e in wout.errors]
+                failures += [f"weather: place not found: {p}" for p in wout.not_found]
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
         log.exception("morning job crashed")
@@ -439,6 +447,22 @@ def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
     for e in out.errors:
         print(e, file=sys.stderr)
     return 1 if out.errors else 0
+
+
+def cmd_weather(settings: Settings, args: argparse.Namespace) -> int:
+    """Weather for each athlete's home and their races, from Open-Meteo."""
+    from readiness.weather import refresh
+
+    with httpx.Client(timeout=30) as http, Database(settings.data_dir / "readiness.duckdb") as db:
+        out = refresh(settings, db, load_athletes(settings.athletes_file), http, datetime.now(UTC))
+    print(f"{out.places} places, {out.hours} hours of weather")
+    if out.no_home:
+        print("No home: set in config/athletes.yaml for: " + ", ".join(out.no_home))
+    for p in out.not_found:
+        print(f"Place not found by Open-Meteo: {p}", file=sys.stderr)
+    for e in out.errors:
+        print(e, file=sys.stderr)
+    return 1 if out.errors or out.not_found else 0
 
 
 def cmd_fatigue(settings: Settings, args: argparse.Namespace) -> int:
@@ -557,6 +581,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("gear", help="read gear from intervals.icu, for the dashboard")
     p.set_defaults(func=cmd_gear)
+
+    p = sub.add_parser("weather", help="read weather for homes and races from Open-Meteo")
+    p.set_defaults(func=cmd_weather)
 
     p = sub.add_parser("fatigue", help="work out fatigued power per ride from intervals.icu")
     p.add_argument(

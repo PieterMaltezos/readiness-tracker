@@ -6,6 +6,7 @@ Secrets come from the environment (or a local .env); config files hold no secret
 from __future__ import annotations
 
 import os
+from datetime import time
 from enum import StrEnum
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -38,6 +39,9 @@ class Settings(BaseSettings):
     # Team kit (lactate meters, sensors) is the gear of one athlete in athletes.yaml,
     # e.g. a separate "team" intervals.icu account you coach, or your own.
     team_gear_athlete: str | None = None
+    # Weather from Open-Meteo. The free API is for non-commercial use only; with a
+    # commercial plan, its key goes here (the customer- servers are used then).
+    open_meteo_api_key: SecretStr | None = None
 
     # Morning job: re-check every poll minutes until today's recovery is scored,
     # for at most wait minutes, then publish whatever is known.
@@ -84,6 +88,15 @@ class Athlete(BaseModel):
     # The athlete's intervals.icu id (i123456). Not a secret, but it may also come
     # from READINESS_ATHLETE_<ID>__INTERVALS_ATHLETE_ID.
     intervals_athlete_id: str | None = Field(default=None, pattern=r"^i\d+$")
+    # Where the athlete usually trains, for the weather: a place name Open-Meteo can
+    # find ("Gent, Belgium") or [latitude, longitude]. Sent to Open-Meteo rounded to
+    # 0.1 degree (about 10 km).
+    home: str | tuple[float, float] | None = None
+
+    @field_validator("home")
+    @classmethod
+    def _valid_home(cls, v):
+        return _check_place(v)
 
     @field_validator("timezone")
     @classmethod
@@ -106,8 +119,30 @@ class Athlete(BaseModel):
         return s.get_secret_value() if s else None
 
 
+def _check_place(v):
+    if isinstance(v, tuple):
+        lat, lon = v
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError("a place as [latitude, longitude] needs -90..90 and -180..180")
+    elif isinstance(v, str) and not v.strip():
+        raise ValueError("a place name cannot be empty")
+    return v
+
+
 class AthletesConfig(BaseModel):
     athletes: list[Athlete]
+    # Where races are, for race-day weather: a part of the race name (any case) ->
+    # place name or [latitude, longitude]. The first match in this order wins.
+    race_places: dict[str, str | tuple[float, float]] = {}
+
+    @field_validator("race_places")
+    @classmethod
+    def _valid_places(cls, v: dict) -> dict:
+        for k, place in v.items():
+            if not k.strip():
+                raise ValueError("race_places: a race name part cannot be empty")
+            _check_place(place)
+        return v
 
     @field_validator("athletes")
     @classmethod
@@ -176,6 +211,23 @@ class RaceRules(BaseModel):
         return v
 
 
+class WeatherRules(BaseModel):
+    """Weather for sessions and races (context only). Sessions have no start time
+    in the plan: session_start is assumed, for their planned duration."""
+
+    session_start: time = time(10, 0)
+    session_minutes: int = Field(default=120, ge=15, le=600)  # when none is planned
+    race_start: time = time(11, 0)
+    race_minutes: int = Field(default=240, ge=30, le=720)
+    hot_c: float = 25.0  # feels-like, at or above: hot
+    very_hot_c: float = 30.0
+    cold_c: float = 5.0  # feels-like, at or below: cold
+    wet_mm: float = Field(default=0.5, ge=0)  # rain in the window, at or above: wet
+    wet_chance_pct: float = Field(default=60, ge=0, le=100)  # or this chance in any hour
+    windy_gust_kmh: float = Field(default=50, gt=0)
+    poor_air_aqi: float = Field(default=60, gt=0)  # European AQI: 60-80 is poor
+
+
 class FatigueRules(BaseModel):
     """Fatigued power: best efforts that start after this much work in a ride (kJ).
     Context only, like the power profile."""
@@ -199,6 +251,7 @@ class Rules(BaseModel):
     status: StatusRules
     races: RaceRules = RaceRules()
     fatigue: FatigueRules = FatigueRules()
+    weather: WeatherRules = WeatherRules()
 
     @field_validator("hrv")
     @classmethod

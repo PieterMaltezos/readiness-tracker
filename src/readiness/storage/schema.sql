@@ -434,3 +434,45 @@ CREATE TABLE IF NOT EXISTS fatigue_best (
     watts       DOUBLE  NOT NULL,
     PRIMARY KEY (athlete_id, activity_id, after_kj, secs)
 );
+
+-- Weather (phase 14) from Open-Meteo. Places are rounded to 0.1 degree (about
+-- 10 km) before they are sent; place_key is "lat,lon" at that rounding.
+-- Place names from athletes.yaml, looked up once (Open-Meteo geocoding).
+CREATE TABLE IF NOT EXISTS weather_place (
+    query    VARCHAR     PRIMARY KEY,       -- as written in athletes.yaml
+    name     VARCHAR,                       -- NULL: not found
+    country  VARCHAR,
+    lat      DOUBLE,
+    lon      DOUBLE,
+    found_at TIMESTAMPTZ NOT NULL
+);
+
+-- Which place an athlete's home and each race is, as of the last weather sync.
+CREATE TABLE IF NOT EXISTS weather_link (
+    athlete_id VARCHAR NOT NULL,
+    kind       VARCHAR NOT NULL,            -- home | race
+    ref        VARCHAR NOT NULL,            -- '' for home, the race's event id
+    place_key  VARCHAR NOT NULL,
+    label      VARCHAR,
+    PRIMARY KEY (athlete_id, kind, ref)
+);
+
+-- Hourly weather and air quality per place: recent days and the forecast. A
+-- later fetch replaces the hours it covers.
+CREATE TABLE IF NOT EXISTS weather_hour (
+    place_key   VARCHAR     NOT NULL,
+    time        TIMESTAMPTZ NOT NULL,       -- start of the hour, UTC
+    temp_c      DOUBLE,
+    feels_c     DOUBLE,
+    humidity    DOUBLE,
+    precip_mm   DOUBLE,                     -- the preceding hour
+    precip_pct  DOUBLE,
+    code        INTEGER,                    -- WMO weather code
+    wind_kmh    DOUBLE,
+    gust_kmh    DOUBLE,
+    wind_dir    DOUBLE,
+    aqi         DOUBLE,                     -- European AQI
+    pm2_5       DOUBLE,
+    fetched_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (place_key, time)
+);

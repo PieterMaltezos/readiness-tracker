@@ -29,7 +29,7 @@ from readiness.app.data import (
     load_team,
     team_kit,
 )
-from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
+from readiness.config import Athlete, Rules, Settings, WeatherRules, load_athletes, load_rules
 from readiness.model.durability import Durability
 from readiness.model.gear import STATUS_STYLE as GEAR_STATUS
 from readiness.model.gear import GearItem, gear
@@ -39,7 +39,9 @@ from readiness.model.power import DURATIONS, PowerProfile
 from readiness.model.rating import NOTE_MAX, RATING_STYLE, RATINGS, clear_rating, set_rating
 from readiness.model.rules import Level
 from readiness.model.season import RaceReadiness, SeasonView
+from readiness.model.weather import Conditions
 from readiness.sources.base import PlannedSession
+from readiness.sources.openmeteo import FORECAST_DAYS
 from readiness.storage.db import Database
 
 # Reference palette: categorical slot 1 for the measured series, neutrals for context.
@@ -349,7 +351,19 @@ def season_chart(v: SeasonView) -> alt.LayerChart:
     return alt.layer(*layers, title=title).properties(height=300)
 
 
-def race_table(v: SeasonView) -> None:
+def _race_weather_cell(rw: tuple[str | None, Conditions | None] | None, r: RaceReadiness) -> str:
+    place, w = rw or (None, None)
+    if place is None:
+        return "–"
+    if w is not None:
+        return f"{place}: {w.text}"
+    if r.days_to_go >= FORECAST_DAYS:
+        return f"{place}: forecast from {r.race.date - timedelta(days=FORECAST_DAYS - 1):%-d %b}"
+    return f"{place}: –"
+
+
+def race_table(v: SeasonView, weather: dict | None = None) -> None:
+    weather = weather or {}
     rows = [
         {
             "Date": f"{r.race.date:%a %-d %b %Y}",
@@ -360,10 +374,24 @@ def race_table(v: SeasonView) -> None:
             "Form": _form_text(r),
             "Target": f"{r.target[0]:+.0f}% to {r.target[1]:+.0f}%",
             "Readiness": _verdict(r),
+            "Weather": _race_weather_cell(weather.get(r.race.event_id), r),
         }
         for r in [*v.upcoming, *reversed(v.past)]
     ]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    df = pd.DataFrame(rows)
+    if not any(p for p, _ in weather.values()) and "Weather" in df:
+        df = df.drop(columns="Weather")
+    st.dataframe(
+        df,
+        hide_index=True,
+        width="stretch",
+        column_config={"Weather": st.column_config.TextColumn(width="large")},
+    )
+    if any(w for _, w in weather.values()):
+        st.caption(
+            "Race weather: the place from race_places in config/athletes.yaml, "
+            "from the race start in config/rules.yaml. " + WEATHER_CREDIT
+        )
 
 
 PERIOD_LABEL = {
@@ -674,12 +702,36 @@ def status_card(data: DashboardData) -> None:
     st.markdown("\n".join(f"- {marks[r.level]} {r.text}" for r in data.today.reasons))
 
 
-def plan_today(data: DashboardData) -> None:
+WEATHER_CREDIT = "Weather: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)."
+
+
+def weather_line(w: Conditions | None, home: str | None, rules: WeatherRules) -> None:
+    if home is None:
+        st.caption(
+            "No weather: set `home:` for this athlete in config/athletes.yaml (a place "
+            "name or [latitude, longitude])."
+        )
+        return
+    if w is None:
+        st.caption(f"No weather for {home} yet: it comes with the next morning run.")
+        return
+    flags = w.flags(rules)
+    st.markdown(f"**Weather** ({home}, {w.start:%H:%M}–{w.end:%H:%M}): {w.text}")
+    if flags:
+        st.markdown(" ".join(f"`{f}`" for f in flags))
+    st.caption(
+        "Sessions have no start time in the plan: "
+        f"{rules.session_start:%H:%M} is assumed (config/rules.yaml). " + WEATHER_CREDIT
+    )
+
+
+def plan_today(data: DashboardData, rules: WeatherRules) -> None:
     st.subheader("Planned today")
     if not data.sessions_today:
         st.write("Nothing planned.")
     for s in data.sessions_today:
         st.markdown(_session_line(s))
+    weather_line(data.weather_today, data.weather_home, rules)
 
 
 def _trend_frame(data: DashboardData) -> pd.DataFrame:
@@ -791,10 +843,21 @@ def upcoming_table(data: DashboardData) -> None:
             "Minutes": None if s.duration_min is None else round(s.duration_min),
             "Intensity": INTENSITY_LABEL[s.intensity_est.value],
             "Tags": ", ".join(s.tags),
+            "Weather": w.text if (w := data.weather_days.get(s.date)) else "–",
         }
         for s in data.upcoming
     ]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    df = pd.DataFrame(rows)
+    if not data.weather_days:
+        df = df.drop(columns="Weather")
+    st.dataframe(
+        df,
+        hide_index=True,
+        width="stretch",
+        column_config={"Weather": st.column_config.TextColumn(width="large")},
+    )
+    if data.weather_days:
+        st.caption(WEATHER_CREDIT)
 
 
 # --- team ---------------------------------------------------------------------------------
@@ -1049,6 +1112,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
                 "Fatigued CP": _durability_cell(r.durability),
                 "Next race": _race_cell(r.season),
                 "Gear": _gear_cell(r.gear),
+                "Weather": "–" if r.weather is None else r.weather.short,
                 "Feel · notes": feel,
                 "Carbs yday": _carbs_yday(r.energy),
             }
@@ -1115,6 +1179,7 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         "Fatigued CP: how much lower CP is late in long rides, last 6 weeks. "
         "Next race: priority, when, and readiness on race morning. "
         "Gear: items overdue or due soon for service. "
+        "Weather: at home for today's training (Open-Meteo.com, CC BY 4.0). "
         "Rough: sessions felt poor or weak, or "
         "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
         "Load, health, comments and nutrition are context; they do not change the "
@@ -1182,6 +1247,7 @@ def _refresh(args: argparse.Namespace, athletes: list[Athlete]) -> None:
 
     from readiness.gear import refresh as refresh_gear
     from readiness.lactate import refresh as refresh_lactate
+    from readiness.weather import refresh as refresh_weather
 
     settings = Settings()
     now = datetime.now(UTC)
@@ -1189,6 +1255,7 @@ def _refresh(args: argparse.Namespace, athletes: list[Athlete]) -> None:
         with httpx.Client(timeout=30) as http, _writable(args) as db:
             g = refresh_gear(settings, db, athletes, http, now)
             lac = refresh_lactate(settings, db, athletes, http, now, sync_comments=True)
+            w = refresh_weather(settings, db, load_athletes(settings.athletes_file), http, now)
     except duckdb.Error:
         st.session_state.refresh_msg = (
             "error",
@@ -1201,8 +1268,12 @@ def _refresh(args: argparse.Namespace, athletes: list[Athlete]) -> None:
         if lac.sheet_skipped is None
         else f"sheet skipped ({lac.sheet_skipped})"
     )
-    lines = [f"Gear: {g.items} items.", f"Lactate: {lac.readings} readings, {sheet}."]
-    errors = g.errors + lac.errors
+    lines = [
+        f"Gear: {g.items} items.",
+        f"Lactate: {lac.readings} readings, {sheet}.",
+        f"Weather: {w.places} places.",
+    ]
+    errors = g.errors + lac.errors + w.errors
     st.session_state.refresh_msg = ("error" if errors else "success", "  \n".join(lines + errors))
 
 
@@ -1212,7 +1283,7 @@ def refresh_button(args: argparse.Namespace, athletes: list[Athlete]) -> None:
         return
     left, right = st.columns([1, 3], vertical_alignment="center")
     left.button(
-        "Refresh gear and lactate",
+        "Refresh gear, lactate and weather",
         icon=":material/sync:",
         disabled=args.fixtures,
         on_click=_refresh,
@@ -1458,13 +1529,13 @@ def coach_rating(args: argparse.Namespace, data: DashboardData) -> None:
         )
 
 
-def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
+def athlete_page(data: DashboardData, args: argparse.Namespace, rules: Rules) -> None:
     health_banner(data)
     left, right = st.columns([3, 2], gap="large")
     with left:
         status_card(data)
     with right:
-        plan_today(data)
+        plan_today(data, rules.weather)
     health_log(data)
 
     st.divider()
@@ -1485,7 +1556,7 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
         season_tiles(data.season)
         st.altair_chart(season_chart(data.season), width="stretch")
         if data.season.races:
-            race_table(data.season)
+            race_table(data.season, data.race_weather)
         st.caption(
             "Fitness and form on race morning (the day before the race), projected by "
             "intervals.icu from the planned workouts; measured for past races. Past the "
@@ -1606,7 +1677,7 @@ def _page(
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id
-        athlete_page(load(db, athlete, rules, as_of), args)
+        athlete_page(load(db, athlete, rules, as_of), args, rules)
 
 
 main()
