@@ -765,11 +765,21 @@ def tyre_line(t: TodayTyres) -> None:
     st.markdown(
         f"**Tyre pressure** ({s.name}, {widths}, {t.surface}{', wet' if t.wet else ''}): {p.text}"
     )
+    if p.source == "baseline":
+        base = (
+            f"From your baseline for '{s.name}' ({s.baseline_front_psi:.0f}/"
+            f"{s.baseline_rear_psi:.0f} psi, dry and decent tarmac)"
+        )
+    else:
+        base = (
+            f"Starting point from Frank Berto's 15% tyre drop for {p.system_kg:.0f} kg "
+            f"(rider {p.rider_kg:.0f} kg + bike + extra); set a baseline on the set-up "
+            "to use your own"
+        )
     st.caption(
-        f"Starting point from Frank Berto's 15% tyre drop for {p.system_kg:.0f} kg "
-        f"(rider {p.rider_kg:.0f} kg + bike + extra)"
+        base
         + "".join(f"; {n}" for n in p.notes)
-        + ". Surface from the session's title. Settings in config/rules.yaml (tyres)."
+        + ". Surface from the session's title. Adjustments in config/rules.yaml (tyres)."
     )
 
 
@@ -1118,6 +1128,8 @@ def _save_setup(args: argparse.Namespace, athlete_id: str, setup_id: int) -> Non
         k("hookless", False),
         k("rider") or None,
         k("notes", ""),
+        k("base_front") or None,
+        k("base_rear") or None,
     )
     _equip_write(args, lambda db: save_setup(db, s, datetime.now(UTC)), f"Set-up '{s.name}' saved.")
 
@@ -1161,6 +1173,11 @@ def equipment_section(data: DashboardData, args: argparse.Namespace) -> None:
                             "For": s.condition,
                             "Tyres (mm)": f"{s.tyre_front_mm:.0f} / {s.tyre_rear_mm:.0f}",
                             "Bike": f"{s.bike_kg:.1f} kg",
+                            "Baseline (psi)": (
+                                f"{s.baseline_front_psi:.0f} / {s.baseline_rear_psi:.0f}"
+                                if s.has_baseline
+                                else "estimated"
+                            ),
                             "Hookless": "yes" if s.hookless else "no",
                             "Rider": "intervals.icu"
                             if s.rider_kg is None
@@ -1222,6 +1239,26 @@ def equipment_section(data: DashboardData, args: argparse.Namespace) -> None:
                 0.5,
                 key=f"eq_rider_{sfx}",
                 format="%.1f",
+            )
+            c = st.columns(2)
+            c[0].number_input(
+                "Baseline front (psi)",
+                15.0,
+                150.0,
+                cur.baseline_front_psi,
+                1.0,
+                key=f"eq_base_front_{sfx}",
+                format="%.0f",
+                help="Your pressure for dry weather on decent tarmac. Blank: estimated.",
+            )
+            c[1].number_input(
+                "Baseline rear (psi)",
+                15.0,
+                150.0,
+                cur.baseline_rear_psi,
+                1.0,
+                key=f"eq_base_rear_{sfx}",
+                format="%.0f",
             )
             st.text_input("Notes", cur.notes, key=f"eq_notes_{sfx}", max_chars=300)
             st.form_submit_button(

@@ -195,6 +195,10 @@ def test_equipment_on_dashboard(monkeypatch, repo):
     assert not at.exception, at.exception
     line = next(m.value for m in at.markdown if m.value.startswith("**Tyre pressure**"))
     assert "Winter bike" in line and "wet" in line and "bar" in line
+    table = next(df.value for df in at.dataframe if "Tyres (mm)" in df.value.columns)
+    assert (
+        dict(zip(table["Set-up"], table["Baseline (psi)"], strict=True))["Race wheels"] == "61 / 64"
+    )
     assert any("Equipment set-ups and incidents" in h.value for h in at.subheader)
     table = next(df.value for df in at.dataframe if "Tyres (mm)" in df.value.columns)
     assert list(table["Set-up"]) == ["Cross bike", "Race wheels", "Winter bike"]
@@ -228,3 +232,28 @@ def test_no_setup_shows_why(monkeypatch, repo):
     at = _app(monkeypatch, repo, "--athlete", "rider_a").run()
     assert not at.exception, at.exception
     assert any("no set-up yet" in m.value for m in at.markdown)
+
+
+def test_baseline_replaces_the_estimate_and_takes_the_adjustments():
+    s = Setup("a", 1, "Race", "dry", 28, 28, 7.4, baseline_front_psi=61, baseline_rear_psi=64)
+    dry = tyre_pressure(s, None, wet=False, rough=False, rules=RULES)
+    assert (dry.front_psi, dry.rear_psi, dry.source, dry.notes) == (61, 64, "baseline", [])
+    assert dry.text == "front 4.2 bar (61 psi) · rear 4.4 bar (64 psi)"
+    wet = tyre_pressure(s, None, wet=True, rough=False, rules=RULES)
+    assert (wet.front_psi, wet.rear_psi) == (58, 61)
+    rough = tyre_pressure(s, 70, wet=False, rough=True, rules=RULES)
+    assert (rough.front_psi, rough.rear_psi) == (55, 58)  # -10%
+    with pytest.raises(ValueError, match="rider weight"):
+        tyre_pressure(Setup("a", 1, "x"), None, False, False, RULES)
+
+
+def test_baseline_needs_both_values_and_no_rider_weight():
+    db = Database()
+    with pytest.raises(ValueError, match="both baseline"):
+        save_setup(db, Setup("a", 0, "Race", baseline_front_psi=61), NOW)
+    with pytest.raises(ValueError, match="between 15 and 150 psi"):
+        save_setup(db, Setup("a", 0, "Race", baseline_front_psi=5, baseline_rear_psi=64), NOW)
+    save_setup(db, Setup("a", 0, "Race", "dry", baseline_front_psi=61, baseline_rear_psi=64), NOW)
+    assert setups(db, "a")[0].has_baseline
+    t = today_tyres(db, "a", [session("Endurance")], False, TODAY, RULES)  # no weight anywhere
+    assert (t.pressure.front_psi, t.pressure.rear_psi) == (61, 64)

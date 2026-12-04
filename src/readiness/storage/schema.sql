@@ -505,3 +505,6 @@ CREATE TABLE IF NOT EXISTS equipment_incident (
     notes         VARCHAR,
     created_at    TIMESTAMPTZ NOT NULL
 );
+-- The coach's own pressures for dry weather on decent tarmac (psi); NULL: estimate.
+ALTER TABLE equipment_setup ADD COLUMN IF NOT EXISTS baseline_front_psi DOUBLE;
+ALTER TABLE equipment_setup ADD COLUMN IF NOT EXISTS baseline_rear_psi DOUBLE;

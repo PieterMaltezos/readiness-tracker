@@ -153,7 +153,18 @@ def _fixture_equipment(db: Database) -> None:
 
     now = datetime(2026, 11, 29, 6, tzinfo=UTC)
     for s in (
-        Setup("rider_b", 0, "Race wheels", "dry", 28, 28, 7.4, hookless=True),
+        Setup(
+            "rider_b",
+            0,
+            "Race wheels",
+            "dry",
+            28,
+            28,
+            7.4,
+            hookless=True,
+            baseline_front_psi=61,
+            baseline_rear_psi=64,
+        ),
         Setup("rider_b", 0, "Winter bike", "wet", 30, 30, 8.6, notes="mudguards"),
         Setup("rider_b", 0, "Cross bike", "rough", 33, 33, 8.2),
     ):

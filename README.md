@@ -97,15 +97,19 @@ Athletes come in two ways:
   table shows today's. Context only.
 - **Equipment set-ups, incidents and tyre pressure**: per athlete you keep
   set-ups on the dashboard (dry, wet, rough or any; measured tyre widths, bike
-  weight, hookless rims) and log punctures, crashes and mechanicals. Next to
-  today's session a tyre pressure is suggested as a starting point: Frank Berto's
+  weight, hookless rims, and your own baseline pressure for dry weather on decent
+  tarmac, e.g. 61/64 psi) and log punctures, crashes and mechanicals. Next to
+  today's session a tyre pressure is suggested: your baseline when the set-up has
+  one, otherwise an estimate from Frank Berto's
   15% tyre drop (Bicycling, late 1980s; republished by Bicycle Quarterly), through
   a published fit of his chart, `psi = 600·L/W² + 0.75·W − 25` (L: load per wheel
   in lb, W: tyre width in mm, within about 2 psi of the chart on 700C), for rider
   (intervals.icu weight) + bike + 2 kg, split 40/60 front/rear. Wet weather lowers
   it 3 psi (riders' practice is 2 to 5); a rough surface (gravel, cobbles,
   cyclocross in the session title) 10%, which is your setting, not a published
-  figure; hookless rims are capped at 72.5 psi (ETRTO). All in `config/rules.yaml`
+  figure; hookless rims are capped at 72.5 psi (ETRTO). The wet and rough
+  adjustments apply to the baseline too. The estimate gives a much lower front
+  than rear (the 40/60 load split through the same chart); a baseline avoids that. All in `config/rules.yaml`
   (`tyres`). Set-ups and incidents stay in the local database.
 - **Coach rating**: once a week you rate each athlete green (on track), amber
   (watch) or red (concern) with a short note. It sits next to the automatic daily

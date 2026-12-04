@@ -5,7 +5,10 @@ Set-ups are kept here, by the coach, per athlete: a name, the condition it is fo
 has no tyre widths, so they are entered on the dashboard. Incidents (punctures,
 crashes, mechanicals) are logged the same way. Both live only in the local database.
 
-Tyre pressure, as a starting point:
+Tyre pressure, as a starting point. A set-up can carry the coach's own baseline
+(front and rear psi for dry weather on decent tarmac); then that is used instead
+of the estimate below, with the same wet, rough and hookless adjustments.
+Without one:
 
 - Frank Berto's 15% tyre-drop chart (Bicycling, late 1980s; republished by Bicycle
   Quarterly): the pressure at which a tyre compresses 15% of its height under the
@@ -79,6 +82,14 @@ class Setup:
     hookless: bool = False
     rider_kg: float | None = None  # overrides the weight from intervals.icu
     notes: str = ""
+    # The coach's own pressures for dry weather on decent tarmac. When set, they
+    # replace the Berto estimate; wet, rough and the hookless cap still apply.
+    baseline_front_psi: float | None = None
+    baseline_rear_psi: float | None = None
+
+    @property
+    def has_baseline(self) -> bool:
+        return self.baseline_front_psi is not None and self.baseline_rear_psi is not None
 
 
 @dataclass
@@ -95,11 +106,12 @@ class Incident:
 @dataclass
 class Pressure:
     setup: Setup
-    rider_kg: float
-    system_kg: float
+    rider_kg: float | None
+    system_kg: float | None
     front_psi: float
     rear_psi: float
     notes: list[str] = field(default_factory=list)  # adjustments and cautions
+    source: str = "berto"  # berto | baseline
 
     @property
     def front_bar(self) -> float:
@@ -124,14 +136,23 @@ def psi_15pct(load_kg: float, width_mm: float) -> float:
 
 
 def tyre_pressure(
-    setup: Setup, rider_kg: float, wet: bool, rough: bool, rules: TyreRules
+    setup: Setup, rider_kg: float | None, wet: bool, rough: bool, rules: TyreRules
 ) -> Pressure:
-    system = rider_kg + setup.bike_kg + rules.extra_kg
+    """From the set-up's baseline when it has one, else Berto's 15% tyre drop
+    (which needs the rider's weight); then the wet and rough adjustments."""
     notes = []
-    psi = {
-        "front": psi_15pct(system * rules.front_share, setup.tyre_front_mm),
-        "rear": psi_15pct(system * (1 - rules.front_share), setup.tyre_rear_mm),
-    }
+    if setup.has_baseline:
+        source, system = "baseline", None
+        psi = {"front": setup.baseline_front_psi, "rear": setup.baseline_rear_psi}
+    else:
+        if rider_kg is None:
+            raise ValueError("a rider weight is needed without a baseline")
+        source = "berto"
+        system = rider_kg + setup.bike_kg + rules.extra_kg
+        psi = {
+            "front": psi_15pct(system * rules.front_share, setup.tyre_front_mm),
+            "rear": psi_15pct(system * (1 - rules.front_share), setup.tyre_rear_mm),
+        }
     if rough and rules.rough_pct:
         psi = {k: v * (1 - rules.rough_pct / 100) for k, v in psi.items()}
         notes.append(f"rough surface −{rules.rough_pct:.0f}%")
@@ -141,12 +162,13 @@ def tyre_pressure(
     if setup.hookless and max(psi.values()) > rules.hookless_max_psi:
         psi = {k: min(v, rules.hookless_max_psi) for k, v in psi.items()}
         notes.append(f"capped at {rules.hookless_max_psi:.1f} psi for hookless rims")
-    if max(setup.tyre_front_mm, setup.tyre_rear_mm) > CHART_WIDTH_MM[1]:
-        notes.append("wide tyres: the 15% chart is for road tyres and reads high")
-    elif min(setup.tyre_front_mm, setup.tyre_rear_mm) < CHART_WIDTH_MM[0]:
-        notes.append("narrow tyres: outside the 15% chart")
+    if source == "berto":
+        if max(setup.tyre_front_mm, setup.tyre_rear_mm) > CHART_WIDTH_MM[1]:
+            notes.append("wide tyres: the 15% chart is for road tyres and reads high")
+        elif min(setup.tyre_front_mm, setup.tyre_rear_mm) < CHART_WIDTH_MM[0]:
+            notes.append("narrow tyres: outside the 15% chart")
     psi = {k: max(v, rules.min_psi) for k, v in psi.items()}
-    return Pressure(setup, rider_kg, system, round(psi["front"]), round(psi["rear"]), notes)
+    return Pressure(setup, rider_kg, system, round(psi["front"]), round(psi["rear"]), notes, source)
 
 
 def choose_setup(setups: list[Setup], wet: bool, rough: bool) -> Setup | None:
@@ -181,6 +203,8 @@ def setups(db: Database, athlete_id: str) -> list[Setup]:
             bool(r["hookless"]),
             r["rider_kg"],
             r["notes"] or "",
+            r["baseline_front_psi"],
+            r["baseline_rear_psi"],
         )
         for r in rows
     ]
@@ -202,6 +226,12 @@ def save_setup(db: Database, s: Setup, now: datetime) -> Setup:
         raise ValueError("Bike weight must be between 3 and 25 kg.")
     if s.rider_kg is not None and not 30 <= s.rider_kg <= 150:
         raise ValueError("Rider weight must be between 30 and 150 kg.")
+    if (s.baseline_front_psi is None) != (s.baseline_rear_psi is None):
+        raise ValueError("Give both baseline pressures, front and rear, or neither.")
+    if s.has_baseline and not (
+        15 <= s.baseline_front_psi <= 150 and 15 <= s.baseline_rear_psi <= 150
+    ):
+        raise ValueError("Baseline pressures must be between 15 and 150 psi.")
     if s.setup_id == 0:
         s.setup_id = _next_id(db, "equipment_setup", "setup_id")
     db.upsert(
@@ -218,6 +248,8 @@ def save_setup(db: Database, s: Setup, now: datetime) -> Setup:
                 "hookless": s.hookless,
                 "rider_kg": s.rider_kg,
                 "notes": s.notes.strip()[:300],
+                "baseline_front_psi": s.baseline_front_psi,
+                "baseline_rear_psi": s.baseline_rear_psi,
                 "updated_at": now,
             }
         ],
@@ -330,7 +362,7 @@ def today_tyres(
         out.reason = "no set-up yet: add one under Equipment below"
         return out
     rider = setup.rider_kg or rider_weight(db, athlete_id, as_of)
-    if rider is None:
+    if rider is None and not setup.has_baseline:
         out.reason = f"no rider weight: none in intervals.icu, and none on set-up '{setup.name}'"
         return out
     out.pressure = tyre_pressure(setup, rider, wet, rough, rules)
