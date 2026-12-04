@@ -95,6 +95,18 @@ Athletes come in two ways:
   cold, wet, windy, poor air; thresholds in `config/rules.yaml`). Sessions have no
   start time in the plan, so 10:00 is assumed for the planned duration. The team
   table shows today's. Context only.
+- **Equipment set-ups, incidents and tyre pressure**: per athlete you keep
+  set-ups on the dashboard (dry, wet, rough or any; measured tyre widths, bike
+  weight, hookless rims) and log punctures, crashes and mechanicals. Next to
+  today's session a tyre pressure is suggested as a starting point: Frank Berto's
+  15% tyre drop (Bicycling, late 1980s; republished by Bicycle Quarterly), through
+  a published fit of his chart, `psi = 600·L/W² + 0.75·W − 25` (L: load per wheel
+  in lb, W: tyre width in mm, within about 2 psi of the chart on 700C), for rider
+  (intervals.icu weight) + bike + 2 kg, split 40/60 front/rear. Wet weather lowers
+  it 3 psi (riders' practice is 2 to 5); a rough surface (gravel, cobbles,
+  cyclocross in the session title) 10%, which is your setting, not a published
+  figure; hookless rims are capped at 72.5 psi (ETRTO). All in `config/rules.yaml`
+  (`tyres`). Set-ups and incidents stay in the local database.
 - **Coach rating**: once a week you rate each athlete green (on track), amber
   (watch) or red (concern) with a short note. It sits next to the automatic daily
   status, never changes it, and is kept per week as history. It is stored only
@@ -126,7 +138,7 @@ Athletes come in two ways:
 | – | Lactate sheet (Google Sheets) and gear from intervals.icu | done, verified on real data |
 | 13 | Fresh vs fatigued power (durability) | done, verified on real data |
 | 14 | Weather (Open-Meteo) for sessions and races | done; Open-Meteo checked live from the cloud only for places and air quality (the forecast's daily limit was used up on the shared IP) |
-| 15 | Equipment for conditions, incident log, tyre pressure for today's session | next |
+| 15 | Equipment for conditions, incident log, tyre pressure for today's session | done |
 
 ## Setup
 
@@ -408,7 +420,7 @@ weeks daily. **Refresh gear, lactate and weather** on the team page reads all th
 |---|---|---|
 | `.env` | client ID and secret, API key, feed URLs, paths | no |
 | `config/athletes.yaml` | athletes, timezone, sources, home and race places for the weather | no |
-| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets, fatigued-power and weather thresholds | yes |
+| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets, fatigued power, weather and tyre settings | yes |
 | `data/` | database, weekly reports, lactate.xlsx, OAuth tokens (mode 0600), Google key | no |
 
 Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example

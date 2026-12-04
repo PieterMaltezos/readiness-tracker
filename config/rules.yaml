@@ -60,3 +60,13 @@ weather:
   wet_chance_pct: 60   # this chance of rain in any hour: wet
   windy_gust_kmh: 50
   poor_air_aqi: 60     # European AQI: 60-80 poor
+
+tyres:
+  # Tyre pressure for today's session: Frank Berto's 15% tyre drop (see the
+  # README), from rider + bike + extra_kg. A starting point, advice only.
+  front_share: 0.40      # share of the load on the front wheel
+  extra_kg: 2.0          # clothing, bottles, tools
+  wet_psi: 3             # lower when the weather is wet (riders' practice: 2-5 psi)
+  rough_pct: 10          # lower on gravel/cobbles/cyclocross: no published figure, your call
+  hookless_max_psi: 72.5 # ETRTO limit for hookless rims (5 bar)
+  min_psi: 15

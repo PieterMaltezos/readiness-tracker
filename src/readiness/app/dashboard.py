@@ -31,6 +31,19 @@ from readiness.app.data import (
 )
 from readiness.config import Athlete, Rules, Settings, WeatherRules, load_athletes, load_rules
 from readiness.model.durability import Durability
+from readiness.model.equipment import (
+    CONDITIONS,
+    INCIDENT_KINDS,
+    WHERE,
+    Incident,
+    Setup,
+    TodayTyres,
+    add_incident,
+    delete_incident,
+    delete_setup,
+    incidents,
+    save_setup,
+)
 from readiness.model.gear import STATUS_STYLE as GEAR_STATUS
 from readiness.model.gear import GearItem, gear
 from readiness.model.load import LoadSummary
@@ -732,6 +745,32 @@ def plan_today(data: DashboardData, rules: WeatherRules) -> None:
     for s in data.sessions_today:
         st.markdown(_session_line(s))
     weather_line(data.weather_today, data.weather_home, rules)
+    if data.tyres is not None:
+        tyre_line(data.tyres)
+
+
+def tyre_line(t: TodayTyres) -> None:
+    if t.surface is None:
+        return
+    p = t.pressure
+    if p is None:
+        st.markdown(f"**Tyre pressure**: – ({t.reason})")
+        return
+    s = p.setup
+    widths = (
+        f"{s.tyre_front_mm:.0f} mm"
+        if s.tyre_front_mm == s.tyre_rear_mm
+        else f"{s.tyre_front_mm:.0f}/{s.tyre_rear_mm:.0f} mm"
+    )
+    st.markdown(
+        f"**Tyre pressure** ({s.name}, {widths}, {t.surface}{', wet' if t.wet else ''}): {p.text}"
+    )
+    st.caption(
+        f"Starting point from Frank Berto's 15% tyre drop for {p.system_kg:.0f} kg "
+        f"(rider {p.rider_kg:.0f} kg + bike + extra)"
+        + "".join(f"; {n}" for n in p.notes)
+        + ". Surface from the session's title. Settings in config/rules.yaml (tyres)."
+    )
 
 
 def _trend_frame(data: DashboardData) -> pd.DataFrame:
@@ -1038,6 +1077,235 @@ def gear_section(data: DashboardData) -> None:
         "From the athlete's Gear page in intervals.icu: use counted there, status from "
         "its reminders (due soon from 90%). Components count the rides of the bike they "
         "are attached to."
+    )
+
+
+def _equipment_msg() -> None:
+    msg = st.session_state.pop("equip_msg", None)
+    if msg:
+        (st.success if msg[0] == "success" else st.error)(msg[1])
+
+
+def _equip_write(args: argparse.Namespace, fn, ok: str) -> None:
+    try:
+        with _writable(args) as db:
+            fn(db)
+    except duckdb.Error:
+        st.session_state.equip_msg = (
+            "error",
+            "Could not save: the morning job (or another dashboard tab) is using the "
+            "database. Try again in a minute.",
+        )
+        return
+    except ValueError as e:
+        st.session_state.equip_msg = ("error", str(e))
+        return
+    st.session_state.equip_msg = ("success", ok)
+
+
+def _save_setup(args: argparse.Namespace, athlete_id: str, setup_id: int) -> None:
+    def k(name: str, default=None):
+        return st.session_state.get(f"eq_{name}_{athlete_id}_{setup_id}", default)
+
+    s = Setup(
+        athlete_id,
+        setup_id,
+        k("name", ""),
+        k("condition", "any"),
+        k("front", 28.0),
+        k("rear", 28.0),
+        k("bike", 8.0),
+        k("hookless", False),
+        k("rider") or None,
+        k("notes", ""),
+    )
+    _equip_write(args, lambda db: save_setup(db, s, datetime.now(UTC)), f"Set-up '{s.name}' saved.")
+
+
+def _delete_setup(args: argparse.Namespace, athlete_id: str, setup: Setup) -> None:
+    _equip_write(
+        args, lambda db: delete_setup(db, athlete_id, setup.setup_id), f"'{setup.name}' deleted."
+    )
+
+
+def _add_incident(args: argparse.Namespace, athlete_id: str, today: date) -> None:
+    k = st.session_state
+    i = Incident(
+        athlete_id,
+        0,
+        k.get("inc_date", today),
+        k.get("inc_kind", "puncture"),
+        k.get("inc_where", "–"),
+        "" if k.get("inc_setup", "–") == "–" else k.get("inc_setup"),
+        k.get("inc_notes", ""),
+    )
+    _equip_write(args, lambda db: add_incident(db, i, today, datetime.now(UTC)), "Incident logged.")
+
+
+def _delete_incident(args: argparse.Namespace, incident_id: int) -> None:
+    _equip_write(args, lambda db: delete_incident(db, incident_id), "Incident deleted.")
+
+
+def equipment_section(data: DashboardData, args: argparse.Namespace) -> None:
+    st.subheader("Equipment set-ups and incidents")
+    _equipment_msg()
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("**Set-ups**")
+        if data.setups:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Set-up": s.name,
+                            "For": s.condition,
+                            "Tyres (mm)": f"{s.tyre_front_mm:.0f} / {s.tyre_rear_mm:.0f}",
+                            "Bike": f"{s.bike_kg:.1f} kg",
+                            "Hookless": "yes" if s.hookless else "no",
+                            "Rider": "intervals.icu"
+                            if s.rider_kg is None
+                            else f"{s.rider_kg:.0f} kg",
+                            "Notes": s.notes,
+                        }
+                        for s in data.setups
+                    ]
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.write("None yet. Add one for the tyre pressure advice.")
+        by_name = {s.name: s for s in data.setups}
+        pick = st.selectbox(
+            "Add or change", ["New set-up", *by_name], key=f"eq_pick_{data.athlete.id}"
+        )
+        cur = by_name.get(pick) or Setup(data.athlete.id, 0, "")
+        sfx = f"{data.athlete.id}_{cur.setup_id}"
+        with st.form(f"eq_form_{data.athlete.id}_{cur.setup_id}", border=True):
+            st.text_input("Name", cur.name, key=f"eq_name_{sfx}", max_chars=60)
+            st.selectbox(
+                "For conditions",
+                CONDITIONS,
+                index=CONDITIONS.index(cur.condition),
+                key=f"eq_condition_{sfx}",
+                help="dry, wet, rough (gravel, cobbles, cyclocross) or any",
+            )
+            c = st.columns(3)
+            c[0].number_input(
+                "Front tyre (mm)",
+                15.0,
+                80.0,
+                cur.tyre_front_mm,
+                1.0,
+                key=f"eq_front_{sfx}",
+                format="%.0f",
+            )
+            c[1].number_input(
+                "Rear tyre (mm)",
+                15.0,
+                80.0,
+                cur.tyre_rear_mm,
+                1.0,
+                key=f"eq_rear_{sfx}",
+                format="%.0f",
+            )
+            c[2].number_input(
+                "Bike (kg)", 3.0, 25.0, cur.bike_kg, 0.1, key=f"eq_bike_{sfx}", format="%.1f"
+            )
+            c = st.columns([1, 2])
+            c[0].checkbox("Hookless rims", cur.hookless, key=f"eq_hookless_{sfx}")
+            c[1].number_input(
+                "Rider (kg), blank: from intervals.icu",
+                30.0,
+                150.0,
+                cur.rider_kg,
+                0.5,
+                key=f"eq_rider_{sfx}",
+                format="%.1f",
+            )
+            st.text_input("Notes", cur.notes, key=f"eq_notes_{sfx}", max_chars=300)
+            st.form_submit_button(
+                "Save set-up", on_click=_save_setup, args=(args, data.athlete.id, cur.setup_id)
+            )
+        if pick in by_name:
+            st.button(
+                f"Delete '{pick}'",
+                key=f"eq_del_{cur.setup_id}",
+                on_click=_delete_setup,
+                args=(args, data.athlete.id, cur),
+            )
+        st.caption("Measure tyre widths on the rim: they are often wider than printed.")
+    with right:
+        st.markdown("**Incidents, last 12 months**")
+        if data.incidents:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "Date": f"{i.date:%a %-d %b}",
+                            "What": i.kind,
+                            "Where": i.where,
+                            "Set-up": i.setup or "–",
+                            "Notes": i.notes,
+                        }
+                        for i in data.incidents
+                    ]
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.write("None logged.")
+        with st.form(f"inc_form_{data.athlete.id}", clear_on_submit=True, border=True):
+            c = st.columns(3)
+            c[0].date_input("Date", data.as_of, max_value=data.as_of, key="inc_date")
+            c[1].selectbox("What", INCIDENT_KINDS, key="inc_kind")
+            c[2].selectbox("Where", WHERE, index=WHERE.index("–"), key="inc_where")
+            st.selectbox("Set-up", ["–", *by_name], key="inc_setup")
+            st.text_input("Notes", key="inc_notes", max_chars=300)
+            st.form_submit_button(
+                "Log incident", on_click=_add_incident, args=(args, data.athlete.id, data.as_of)
+            )
+        if data.incidents:
+            labels = {
+                f"{i.date:%-d %b} {i.kind}" + (f" ({i.notes[:30]})" if i.notes else ""): i
+                for i in data.incidents
+            }
+            c = st.columns([3, 1], vertical_alignment="bottom")
+            gone = c[0].selectbox(
+                "Remove an incident", list(labels), key=f"inc_pick_{data.athlete.id}"
+            )
+            c[1].button(
+                "Delete",
+                key=f"inc_del_{data.athlete.id}",
+                on_click=_delete_incident,
+                args=(args, labels[gone].incident_id),
+            )
+    st.caption("Kept only in the local database; nothing is sent anywhere.")
+
+
+def team_incidents(db: Database, athletes: list[Athlete], as_of: date) -> None:
+    names = {a.id: a.display_name for a in athletes}
+    recent = [i for i in incidents(db, None, as_of - timedelta(days=29)) if i.athlete_id in names]
+    if not recent:
+        return
+    st.markdown(f"**Incidents, last 30 days ({len(recent)})**")
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Date": f"{i.date:%a %-d %b}",
+                    "Athlete": names[i.athlete_id],
+                    "What": i.kind,
+                    "Where": i.where,
+                    "Set-up": i.setup or "–",
+                    "Notes": i.notes,
+                }
+                for i in recent
+            ]
+        ),
+        hide_index=True,
+        width="stretch",
     )
 
 
@@ -1594,6 +1862,8 @@ def athlete_page(data: DashboardData, args: argparse.Namespace, rules: Rules) ->
     if data.gear or data.unregistered_bikes:  # hidden while there is nothing to show
         st.divider()
         gear_section(data)
+    st.divider()
+    equipment_section(data, args)
 
     st.divider()
     st.header("Last 8 weeks")
@@ -1672,6 +1942,7 @@ def _page(
             team_account = Settings().team_gear_athlete
         team_page(load_team(db, athletes, rules, as_of, team_account), as_of)
         team_gear_section(db, athletes, team_account, as_of)
+        team_incidents(db, athletes, as_of)
         report_button(args, athletes, rules, as_of)
         refresh_button(args, athletes)
     else:

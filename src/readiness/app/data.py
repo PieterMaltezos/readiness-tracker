@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
 from readiness.model.durability import Durability, durability
+from readiness.model.equipment import Incident, Setup, TodayTyres, incidents, setups, today_tyres
 from readiness.model.gear import GearItem, gear
 from readiness.model.load import LoadSummary, load_summary
 from readiness.model.monitor import (
@@ -85,6 +86,9 @@ class DashboardData:
     weather_today: Conditions | None = None
     weather_days: dict[date, Conditions] = field(default_factory=dict)  # the next days
     race_weather: dict[int, tuple[str | None, Conditions | None]] = field(default_factory=dict)
+    tyres: TodayTyres | None = None
+    setups: list[Setup] = field(default_factory=list)
+    incidents: list[Incident] = field(default_factory=list)  # the last 12 months
 
     @property
     def this_week(self) -> WeekView | None:
@@ -158,7 +162,18 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         w = session_weather(db, athlete.id, d, mins or None, athlete.tz, rules.weather)
         if w is not None:
             weather_days[d] = w
+    today_w = weather_days.get(as_of)
     return DashboardData(
+        tyres=today_tyres(
+            db,
+            athlete.id,
+            sessions_today,
+            today_w is not None and today_w.wet(rules.weather),
+            as_of,
+            rules.tyres,
+        ),
+        setups=setups(db, athlete.id),
+        incidents=incidents(db, athlete.id, as_of - timedelta(days=365)),
         weather_home=home and home[1],
         weather_today=weather_days.pop(as_of, None),
         weather_days=weather_days,

@@ -143,7 +143,27 @@ def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Data
     _fixture_ratings(db)
     _fixture_gear(db)
     _fixture_weather(db)
+    _fixture_equipment(db)
     return db
+
+
+def _fixture_equipment(db: Database) -> None:
+    """Rider B has three set-ups and a few incidents; the others have none."""
+    from readiness.model.equipment import Incident, Setup, add_incident, save_setup
+
+    now = datetime(2026, 11, 29, 6, tzinfo=UTC)
+    for s in (
+        Setup("rider_b", 0, "Race wheels", "dry", 28, 28, 7.4, hookless=True),
+        Setup("rider_b", 0, "Winter bike", "wet", 30, 30, 8.6, notes="mudguards"),
+        Setup("rider_b", 0, "Cross bike", "rough", 33, 33, 8.2),
+    ):
+        save_setup(db, s, now)
+    for d, kind, where, setup, notes in (
+        (date(2026, 11, 26), "puncture", "rear", "Winter bike", "flint, sealant did not hold"),
+        (date(2026, 11, 8), "puncture", "front", "Race wheels", ""),
+        (date(2026, 10, 2), "crash", "–", "Race wheels", "wet corner, no injury"),
+    ):
+        add_incident(db, Incident("rider_b", 0, d, kind, where, setup, notes), FIXTURE_AS_OF, now)
 
 
 FIXTURE_HOME = ("51.0,3.7", "Gent, Belgium")  # synthetic places, made-up weather

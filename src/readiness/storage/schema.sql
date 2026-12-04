@@ -476,3 +476,32 @@ CREATE TABLE IF NOT EXISTS weather_hour (
     fetched_at  TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (place_key, time)
 );
+
+-- Equipment (phase 15), entered by the coach on the dashboard. Local only.
+-- A set-up per athlete and condition, for the tyre pressure advice.
+CREATE TABLE IF NOT EXISTS equipment_setup (
+    athlete_id    VARCHAR     NOT NULL,
+    setup_id      INTEGER     NOT NULL,
+    name          VARCHAR     NOT NULL,
+    condition     VARCHAR     NOT NULL,     -- dry | wet | rough | any
+    tyre_front_mm DOUBLE      NOT NULL,     -- measured width
+    tyre_rear_mm  DOUBLE      NOT NULL,
+    bike_kg       DOUBLE      NOT NULL,
+    hookless      BOOLEAN     NOT NULL,
+    rider_kg      DOUBLE,                   -- NULL: from intervals.icu
+    notes         VARCHAR,
+    updated_at    TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, setup_id)
+);
+
+-- Punctures, crashes and mechanicals.
+CREATE TABLE IF NOT EXISTS equipment_incident (
+    athlete_id    VARCHAR     NOT NULL,
+    incident_id   INTEGER     NOT NULL PRIMARY KEY,
+    date          DATE        NOT NULL,
+    kind          VARCHAR     NOT NULL,     -- puncture | crash | mechanical | other
+    where_on_bike VARCHAR,                  -- front | rear | both | –
+    setup         VARCHAR,                  -- the set-up's name at the time
+    notes         VARCHAR,
+    created_at    TIMESTAMPTZ NOT NULL
+);

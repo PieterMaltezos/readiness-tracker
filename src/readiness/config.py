@@ -228,6 +228,17 @@ class WeatherRules(BaseModel):
     poor_air_aqi: float = Field(default=60, gt=0)  # European AQI: 60-80 is poor
 
 
+class TyreRules(BaseModel):
+    """Tyre pressure for today's session (model.equipment). Advice only."""
+
+    front_share: float = Field(default=0.40, ge=0.3, le=0.6)  # of the load on the front
+    extra_kg: float = Field(default=2.0, ge=0, le=15)  # clothing, bottles, tools
+    wet_psi: float = Field(default=3.0, ge=0, le=10)  # lower when wet (practice: 2-5)
+    rough_pct: float = Field(default=10.0, ge=0, le=40)  # lower on gravel/cobbles: your call
+    hookless_max_psi: float = Field(default=72.5, gt=0)  # ETRTO limit, 5 bar
+    min_psi: float = Field(default=15.0, ge=0)
+
+
 class FatigueRules(BaseModel):
     """Fatigued power: best efforts that start after this much work in a ride (kJ).
     Context only, like the power profile."""
@@ -252,6 +263,7 @@ class Rules(BaseModel):
     races: RaceRules = RaceRules()
     fatigue: FatigueRules = FatigueRules()
     weather: WeatherRules = WeatherRules()
+    tyres: TyreRules = TyreRules()
 
     @field_validator("hrv")
     @classmethod
