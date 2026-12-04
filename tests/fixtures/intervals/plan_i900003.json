@@ -1,0 +1,164 @@
+[
+ {
+  "id": 93000,
+  "start_date_local": "2026-12-11T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2592,
+  "icu_training_load": 52
+ },
+ {
+  "id": 93001,
+  "start_date_local": "2026-12-12T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 4797,
+  "icu_training_load": 96
+ },
+ {
+  "id": 93002,
+  "start_date_local": "2026-12-13T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 3131,
+  "icu_training_load": 63
+ },
+ {
+  "id": 93003,
+  "start_date_local": "2026-12-15T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2182,
+  "icu_training_load": 44
+ },
+ {
+  "id": 93004,
+  "start_date_local": "2026-12-16T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2698,
+  "icu_training_load": 54
+ },
+ {
+  "id": 93005,
+  "start_date_local": "2026-12-17T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 1393,
+  "icu_training_load": 28
+ },
+ {
+  "id": 93006,
+  "start_date_local": "2026-12-18T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2460,
+  "icu_training_load": 49
+ },
+ {
+  "id": 93007,
+  "start_date_local": "2026-12-19T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 4462,
+  "icu_training_load": 89
+ },
+ {
+  "id": 93008,
+  "start_date_local": "2026-12-20T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 3441,
+  "icu_training_load": 69
+ },
+ {
+  "id": 93009,
+  "start_date_local": "2026-12-22T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 1986,
+  "icu_training_load": 40
+ },
+ {
+  "id": 93010,
+  "start_date_local": "2026-12-23T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2806,
+  "icu_training_load": 56
+ },
+ {
+  "id": 93011,
+  "start_date_local": "2026-12-24T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 1632,
+  "icu_training_load": 33
+ },
+ {
+  "id": 93012,
+  "start_date_local": "2026-12-25T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2264,
+  "icu_training_load": 45
+ },
+ {
+  "id": 93013,
+  "start_date_local": "2026-12-26T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 4382,
+  "icu_training_load": 88
+ },
+ {
+  "id": 93014,
+  "start_date_local": "2026-12-27T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 3231,
+  "icu_training_load": 65
+ },
+ {
+  "id": 93015,
+  "start_date_local": "2026-12-29T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2308,
+  "icu_training_load": 46
+ },
+ {
+  "id": 93016,
+  "start_date_local": "2026-12-30T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 2594,
+  "icu_training_load": 52
+ },
+ {
+  "id": 93017,
+  "start_date_local": "2026-12-31T00:00:00",
+  "category": "WORKOUT",
+  "type": "Ride",
+  "name": "Planned ride",
+  "moving_time": 1455,
+  "icu_training_load": 29
+ }
+]

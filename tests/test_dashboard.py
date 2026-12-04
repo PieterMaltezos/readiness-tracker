@@ -147,3 +147,23 @@ def test_power_profile_on_dashboard(monkeypatch, repo):
     at.selectbox[0].set_value("Rider C").run()
     assert not at.exception, at.exception
     assert any("No ride power" in m.value for m in at.markdown)
+
+
+def test_season_on_dashboard(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception, at.exception
+    table = at.dataframe[0].value
+    names = [a.split(" 🩹")[0].split(" 🤒")[0] for a in table["Athlete"]]
+    nxt = dict(zip(names, table["Next race"], strict=True))
+    assert nxt["Rider B"] == "B · Club race · in 7 d · 🔴 too tired"
+    assert nxt["Me"] == "–"
+    assert any("Races, next 12 months" in m.value for m in at.markdown)
+    at.selectbox[0].set_value("Rider A").run()
+    assert not at.exception, at.exception
+    assert any("Season and races" in h.value for h in at.subheader)
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Next A race"] == "Season opener"
+    assert metrics["Race readiness"] == "🟢 on track"
+    at.selectbox[0].set_value("Rider B").run()
+    races = next(df.value for df in at.dataframe if "Readiness" in df.value.columns)
+    assert "⚪ not planned yet" in list(races["Readiness"])

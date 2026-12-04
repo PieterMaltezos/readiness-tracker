@@ -1,0 +1,20 @@
+[
+ {
+  "id": 92008,
+  "start_date_local": "2026-12-19T00:00:00",
+  "category": "RACE_C",
+  "type": "Ride",
+  "name": "Cyclocross",
+  "description": null,
+  "icu_training_load": 120
+ },
+ {
+  "id": 92009,
+  "start_date_local": "2027-03-14T00:00:00",
+  "category": "RACE_A",
+  "type": "Ride",
+  "name": "Spring classic",
+  "description": null,
+  "icu_training_load": 250
+ }
+]

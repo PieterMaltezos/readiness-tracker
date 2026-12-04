@@ -643,6 +643,102 @@ def make_power(rng: random.Random) -> None:
         (out / f"power_{aid}.json").write_text(json.dumps(body, indent=1) + "\n")
 
 
+SEASON_AS_OF = date(2026, 11, 29)
+SEASON_RACES = {  # id: [(date, priority, name, load)] on top of the club race in ICU_PLAN
+    "i900001": [
+        (date(2026, 10, 11), "C", "Autumn criterium", 120),
+        (date(2027, 1, 10), "B", "Winter road race", 180),
+        (date(2027, 1, 24), "A", "Season opener", 220),
+    ],
+    "i900002": [
+        (date(2026, 12, 19), "C", "Cyclocross", 120),
+        (date(2027, 3, 14), "A", "Spring classic", 250),
+    ],
+    "i900003": [],
+}
+SEASON_PLAN = {  # id: (last planned day, load factor); the week repeats from Monday
+    "i900001": (date(2027, 1, 23), 1.0),
+    "i900002": (date(2026, 12, 20), 1.8),
+    "i900003": (date(2026, 12, 31), 0.6),
+}
+SEASON_WEEK = [0, 70, 90, 50, 80, 150, 110]
+
+
+def make_season(rng: random.Random) -> None:
+    """Races, planned workouts after the ICU_PLAN fortnight, and intervals.icu's
+    fitness projection (what future wellness rows return) from SEASON_AS_OF."""
+    out = ROOT / "intervals"
+    kc, ka = 1 - math.exp(-1 / 42), 1 - math.exp(-1 / 7)
+    for aid, _name, _first, _kind in ICU_ATHLETES:
+        races = SEASON_RACES[aid]
+        last_plan, factor = SEASON_PLAN[aid]
+        race_days = {d: (prio, load) for d, prio, _n, load in races}
+        load: dict[date, float] = {}
+        for off, _t, _d, _m, ld, _pct, _cat in ICU_PLAN:
+            day = date(2026, 11, 24) + timedelta(days=off)
+            if ld:
+                load[day] = load.get(day, 0) + ld
+        eid = 90000 + int(aid[-1]) * 1000
+        workouts = []
+        d = date(2026, 12, 11)
+        while d <= last_plan:
+            base = SEASON_WEEK[d.weekday()] * factor * rng.uniform(0.9, 1.1)
+            for rd, (prio, _l) in race_days.items():
+                to_go = (rd - d).days
+                if prio == "A" and 0 < to_go <= 7:
+                    base *= 0.5  # taper
+                elif prio == "B" and 0 < to_go <= 3:
+                    base *= 0.5
+            if base >= 1 and d not in race_days:
+                workouts.append(
+                    {
+                        "id": eid,
+                        "start_date_local": f"{d}T00:00:00",
+                        "category": "WORKOUT",
+                        "type": "Ride",
+                        "name": "Planned ride",
+                        "moving_time": round(base * 50),
+                        "icu_training_load": round(base),
+                    }
+                )
+                load[d] = load.get(d, 0) + round(base)
+                eid += 1
+            d += timedelta(days=1)
+        race_events = []
+        for rd, prio, name, ld in races:
+            race_events.append(
+                {
+                    "id": eid,
+                    "start_date_local": f"{rd}T00:00:00",
+                    "category": f"RACE_{prio}",
+                    "type": "Ride",
+                    "name": name,
+                    "description": None,
+                    "icu_training_load": ld,
+                }
+            )
+            if rd > SEASON_AS_OF:
+                load[rd] = load.get(rd, 0) + ld
+            eid += 1
+        well = {w["id"]: w for w in json.loads((out / f"wellness_{aid}.json").read_text())}
+        ctl, atl = well[str(SEASON_AS_OF)]["ctl"], well[str(SEASON_AS_OF)]["atl"]
+        future = [r for r, *_ in races if r > SEASON_AS_OF]
+        end = max([*future, SEASON_AS_OF + timedelta(days=56)])
+        projection = []
+        d = SEASON_AS_OF
+        while d < end:
+            d += timedelta(days=1)
+            ctl += (load.get(d, 0) - ctl) * kc
+            atl += (load.get(d, 0) - atl) * ka
+            projection.append({"id": str(d), "ctl": round(ctl, 2), "atl": round(atl, 2)})
+        for kind_name, data in (
+            ("races", race_events),
+            ("plan", workouts),
+            ("projection", projection),
+        ):
+            (out / f"{kind_name}_{aid}.json").write_text(json.dumps(data, indent=1) + "\n")
+
+
 def main(out: Path | None = None) -> None:
     global ROOT
     if out is not None:
@@ -658,6 +754,7 @@ def main(out: Path | None = None) -> None:
     make_nutrition(random.Random(SEED + 2))
     make_intervals(random.Random(SEED + 4))
     make_power(random.Random(SEED + 6))
+    make_season(random.Random(SEED + 7))
     print(f"fixtures written to {ROOT}")
 
 

@@ -176,6 +176,10 @@ class MorningJob:
                 self._intervals(athlete).sync_power()
             except Exception as exc:
                 run.errors.append(f"intervals.icu power sync: {exc}")
+            try:
+                self._intervals(athlete).sync_season()
+            except Exception as exc:
+                run.errors.append(f"intervals.icu season sync: {exc}")
 
         if athlete.plan_source is PlanSourceKind.TRAININGPEAKS_ICS:
             try:

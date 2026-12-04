@@ -287,6 +287,7 @@ def test_morning_job_for_coached_athlete_waits_for_hrv(icu, tmp_path, repo):
     assert run.waited_min == 30 and run.status != "insufficient data"
     assert db.count("planned_session") > 0 and db.count("intervals_activity") > 0
     assert any(path.endswith("/power-curves.json") for _, path in icu.calls)
+    assert db.count("intervals_projection") > 0  # the season sync ran
     assert icu.calendars["i900001"] and not any(
         e.get("category") == "NOTE" for e in icu.calendars["i900001"].values()
     )  # notifier none

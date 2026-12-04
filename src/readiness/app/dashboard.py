@@ -12,7 +12,7 @@ import argparse
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import altair as alt
 import duckdb
@@ -34,6 +34,7 @@ from readiness.model.monitor import EnergySummary
 from readiness.model.power import DURATIONS, PowerProfile
 from readiness.model.rating import NOTE_MAX, RATING_STYLE, RATINGS, clear_rating, set_rating
 from readiness.model.rules import Level
+from readiness.model.season import RaceReadiness, SeasonView
 from readiness.sources.base import PlannedSession
 from readiness.storage.db import Database
 
@@ -187,6 +188,178 @@ def load_chart(ls: LoadSummary) -> alt.LayerChart:
         )
     )
     return alt.layer(bars, curves, title="Fitness, fatigue and daily load").properties(height=300)
+
+
+VERDICT_STYLE = {  # verdict: (icon, colour from the reference status palette)
+    "on track": ("🟢", "#0aac23"),
+    "too tired": ("🔴", "#dc3c3d"),
+    "too fresh": ("🟠", "#fbb315"),
+    "not planned yet": ("⚪", "#9c9c9c"),
+    "no data": ("⚪", "#9c9c9c"),
+    "done": ("✓", "#9c9c9c"),
+}
+PRIORITY_SIZE = {"A": 320, "B": 160, "C": 70}
+
+
+def _verdict(r: RaceReadiness) -> str:
+    return f"{VERDICT_STYLE[r.verdict][0]} {r.verdict}"
+
+
+def _shown(r: RaceReadiness) -> bool:
+    """Past the plan the projection is only rest: its numbers would mislead."""
+    return r.verdict != "not planned yet"
+
+
+def _form_text(r: RaceReadiness) -> str:
+    if r.form_pct is None or not _shown(r):
+        return "–"
+    return f"{r.form_pct:+.0f}% {r.zone}"
+
+
+def _fitness_text(r: RaceReadiness) -> str:
+    return _fmt(r.fitness) if _shown(r) else "–"
+
+
+def _when(days: int) -> str:
+    if days == 0:
+        return "today"
+    return f"in {days} d" if days > 0 else f"{-days} d ago"
+
+
+def season_tiles(v: SeasonView) -> None:
+    st.subheader("Season and races")
+    if not v.races:
+        st.write("No A, B or C races in the intervals.icu calendar for the coming year.")
+    focus = v.next_a_race or v.next_race
+    if focus is not None:
+        off = {"delta_color": "off", "delta_arrow": "off"}
+        r = focus
+        c = st.columns(4)
+        c[0].metric(
+            f"Next {'A race' if r.race.priority == 'A' else 'race'}",
+            r.race.title,
+            f"{r.race.priority} · {r.race.date:%a %-d %b %Y} · {_when(r.days_to_go)}",
+            **off,
+        )
+        today_ctl = next((d.ctl for d in reversed(v.days) if not d.projected), None)
+        c[1].metric(
+            "Fitness on race morning",
+            _fitness_text(r),
+            None if today_ctl is None else f"today {today_ctl:.0f}",
+            **off,
+        )
+        lo, hi = r.target
+        c[2].metric(
+            "Form on race morning", _form_text(r), f"target {lo:+.0f}% to {hi:+.0f}%", **off
+        )
+        note = {
+            "not planned yet": f"plan ends {v.plan_end:%-d %b}" if v.plan_end else "no plan",
+            "too tired": "more taper needed",
+            "too fresh": "losing fitness before the race",
+        }.get(r.verdict)
+        c[3].metric("Race readiness", _verdict(r), note, **off)
+    if v.stale():
+        st.caption(f"Projection from {v.fetched_on:%-d %b}: the last season sync did not run.")
+
+
+def season_chart(v: SeasonView) -> alt.LayerChart:
+    """Measured, then projected up to two weeks past the plan (at least 8 weeks)."""
+    last = v.as_of + timedelta(days=56)
+    if v.plan_end is not None:
+        last = max(last, v.plan_end + timedelta(days=14))
+    rows = []
+    for d in (d for d in v.days if d.date <= last):
+        for key, label in (("ctl", "Fitness"), ("atl", "Fatigue")):
+            val = getattr(d, key)
+            if val is not None:
+                rows.append(
+                    {
+                        "date": d.date,
+                        "m": label,
+                        "v": val,
+                        "kind": "projected" if d.projected else "measured",
+                    }
+                )
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df["date"])
+    end = df["date"].max()
+    x = alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False))
+    lines = (
+        alt.Chart(df)
+        .mark_line(strokeWidth=2.5)
+        .encode(
+            x=x,
+            y=alt.Y("v:Q", title="load"),
+            color=alt.Color(
+                "m:N",
+                scale=alt.Scale(domain=["Fitness", "Fatigue"], range=[SERIES, FATIGUE]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            strokeDash=alt.StrokeDash(
+                "kind:N",
+                scale=alt.Scale(domain=["measured", "projected"], range=[[1, 0], [6, 4]]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            detail="kind:N",
+            tooltip=[
+                alt.Tooltip("date:T", format="%a %-d %b"),
+                "m:N",
+                alt.Tooltip("v:Q", title="Value", format=".0f"),
+                "kind:N",
+            ],
+        )
+    )
+    layers = [lines]
+    races = pd.DataFrame(
+        [
+            {
+                "date": r.race.date,
+                "label": f"{r.race.priority} · {r.race.title}",
+                "verdict": r.verdict,
+            }
+            for r in v.races
+            if pd.Timestamp(r.race.date) <= end and r.race.date >= v.days[0].date
+        ]
+    )
+    if not races.empty:
+        races["date"] = pd.to_datetime(races["date"])
+        base = alt.Chart(races).encode(x="date:T")
+        layers.append(
+            base.mark_rule(color=NEUTRAL, strokeWidth=1.5).encode(
+                tooltip=[alt.Tooltip("date:T", format="%a %-d %b"), "label:N", "verdict:N"]
+            )
+        )
+        layers.append(
+            base.mark_text(
+                align="left", dx=4, dy=-6, color=NEUTRAL, fontSize=11, baseline="top"
+            ).encode(y=alt.value(0), text="label:N")
+        )
+    if v.plan_end is not None and pd.Timestamp(v.plan_end) < end:
+        pe = pd.DataFrame([{"date": pd.Timestamp(v.plan_end), "label": "plan ends"}])
+        layers.append(
+            alt.Chart(pe)
+            .mark_rule(color=NEUTRAL, strokeDash=[2, 3])
+            .encode(x="date:T", tooltip=["label:N", alt.Tooltip("date:T", format="%-d %b")])
+        )
+    title = "Fitness and fatigue: measured, then projected from the plan"
+    return alt.layer(*layers, title=title).properties(height=300)
+
+
+def race_table(v: SeasonView) -> None:
+    rows = [
+        {
+            "Date": f"{r.race.date:%a %-d %b %Y}",
+            "Race": r.race.title,
+            "Priority": r.race.priority,
+            "When": _when(r.days_to_go),
+            "Fitness": _fitness_text(r),
+            "Form": _form_text(r),
+            "Target": f"{r.target[0]:+.0f}% to {r.target[1]:+.0f}%",
+            "Readiness": _verdict(r),
+        }
+        for r in [*v.upcoming, *reversed(v.past)]
+    ]
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
 PERIOD_LABEL = {
@@ -485,6 +658,81 @@ def _coach_cell(r: TeamRow) -> str:
     return text
 
 
+def _race_cell(v: SeasonView | None) -> str:
+    r = v.next_race if v is not None else None
+    if r is None:
+        return "–"
+    title = r.race.title if len(r.race.title) <= 18 else r.race.title[:17] + "…"
+    return f"{r.race.priority} · {title} · {_when(r.days_to_go)} · {_verdict(r)}"
+
+
+def season_strip(rows: list[TeamRow], as_of: date) -> alt.Chart | None:
+    races = [
+        {
+            "athlete": r.athlete.display_name,
+            "date": x.race.date,
+            "race": x.race.title,
+            "priority": x.race.priority,
+            "verdict": x.verdict,
+            "when": _when(x.days_to_go),
+            "form": _form_text(x),
+        }
+        for r in rows
+        if r.season is not None
+        for x in r.season.upcoming
+    ]
+    if not races:
+        return None
+    df = pd.DataFrame(races)
+    df["date"] = pd.to_datetime(df["date"])
+    verdicts = [v for v in VERDICT_STYLE if v != "done"]  # upcoming races only
+    return (
+        alt.Chart(df)
+        .mark_circle(opacity=0.9, stroke="white", strokeWidth=1)
+        .encode(
+            x=alt.X(
+                "date:T",
+                title=None,
+                scale=alt.Scale(
+                    domain=[pd.Timestamp(as_of), pd.Timestamp(as_of + timedelta(days=365))]
+                ),
+                axis=alt.Axis(
+                    format="%b %Y",
+                    tickCount={"interval": "month", "step": 1},
+                    labelOverlap=True,
+                    grid=True,
+                    gridColor="#e6e6e6",
+                ),
+            ),
+            y=alt.Y("athlete:N", title=None, sort=[r.athlete.display_name for r in rows]),
+            size=alt.Size(
+                "priority:N",
+                scale=alt.Scale(domain=list(PRIORITY_SIZE), range=list(PRIORITY_SIZE.values())),
+                legend=alt.Legend(title="Priority", orient="bottom", direction="horizontal"),
+            ),
+            color=alt.Color(
+                "verdict:N",
+                scale=alt.Scale(domain=verdicts, range=[VERDICT_STYLE[v][1] for v in verdicts]),
+                legend=alt.Legend(title=None, orient="bottom", direction="horizontal"),
+            ),
+            tooltip=[
+                "athlete:N",
+                "race:N",
+                "priority:N",
+                alt.Tooltip("date:T", format="%a %-d %b %Y"),
+                "when:N",
+                alt.Tooltip("form:N", title="Form on race morning"),
+                "verdict:N",
+            ],
+        )
+        .properties(height=40 * len(rows) + 80)
+        .configure(background="transparent")
+        .configure_axis(labelColor=NEUTRAL, domain=False, ticks=False)
+        .configure_legend(labelColor=NEUTRAL, titleColor=NEUTRAL)
+        .configure_view(strokeWidth=0)
+    )
+
+
 def _cp_cell(p: PowerProfile | None) -> str:
     cp = p.recent_cp if p is not None else None
     if cp is None or not cp.cp:
@@ -528,6 +776,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
                 "Form": "–" if ls.form_pct is None else f"{ls.form_pct:+.0f}% {ls.zone}",
                 "Last 7 days": f"{ls.hours_7d:.1f} h · {ls.load_7d:.0f}" if ls.available else "–",
                 "CP": _cp_cell(r.power),
+                "Next race": _race_cell(r.season),
                 "Feel · notes": feel,
                 "Carbs yday": _carbs_yday(r.energy),
             }
@@ -591,6 +840,7 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         "on the athlete page); last week's shows until you rate the new week. "
         "Form is (fitness − fatigue) as % of fitness. Last 7 days: hours · load. "
         "CP: critical power over the last 6 weeks (change vs the 6 weeks before). "
+        "Next race: priority, when, and readiness on race morning. "
         "Rough: sessions felt poor or weak, or "
         "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
         "Load, health, comments and nutrition are context; they do not change the "
@@ -598,6 +848,14 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
     )
     st.markdown(f"**Status, last {TEAM_DAYS} days**")
     st.altair_chart(team_strip(rows), width="stretch", theme=None)
+    chart = season_strip(rows, as_of)
+    if chart is not None:
+        st.markdown("**Races, next 12 months**")
+        st.altair_chart(chart, width="stretch", theme=None)
+        st.caption(
+            "Dot size: race priority. Colour: readiness from form on race morning in "
+            "the projection of the planned workouts."
+        )
 
 
 # --- page ---------------------------------------------------------------------------------
@@ -845,6 +1103,20 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
         if data.load.available:
             st.altair_chart(load_chart(data.load), width="stretch")
             st.caption("Lines: fitness (42-day) and fatigue (7-day) load. Bars: daily load.")
+
+    if data.season is not None and data.season.available:
+        st.divider()
+        season_tiles(data.season)
+        st.altair_chart(season_chart(data.season), width="stretch")
+        if data.season.races:
+            race_table(data.season)
+        st.caption(
+            "Fitness and form on race morning (the day before the race), projected by "
+            "intervals.icu from the planned workouts; measured for past races. Past the "
+            "last planned workout the projection assumes rest, so a race beyond the plan "
+            "reads 'not planned yet'. Targets per priority are in config/rules.yaml. "
+            "Context only: this never changes the daily status."
+        )
 
     if data.power is not None:
         st.divider()

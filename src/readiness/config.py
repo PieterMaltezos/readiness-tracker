@@ -148,6 +148,25 @@ class StatusRules(BaseModel):
     cautions_to_escalate: int = Field(ge=1)
 
 
+class RaceRules(BaseModel):
+    """Race readiness: form on race morning (fitness minus fatigue, as % of fitness)
+    that counts as on track, per race priority. Context only, like training load."""
+
+    form_pct: dict[str, tuple[float, float]] = {
+        "A": (5.0, 20.0),
+        "B": (-10.0, 20.0),
+        "C": (-30.0, 20.0),
+    }
+    plan_gap_days: int = Field(default=3, ge=0)  # plan must reach this close to the race
+
+    @field_validator("form_pct")
+    @classmethod
+    def _ranges(cls, v: dict[str, tuple[float, float]]) -> dict[str, tuple[float, float]]:
+        if set(v) != {"A", "B", "C"} or any(lo >= hi for lo, hi in v.values()):
+            raise ValueError("form_pct needs A, B and C, each as [low, high] with low < high")
+        return v
+
+
 class Rules(BaseModel):
     rule_version: str
     history: HistoryRules
@@ -155,6 +174,7 @@ class Rules(BaseModel):
     resting_hr: RestingHrRules
     sleep: SleepRules
     status: StatusRules
+    races: RaceRules = RaceRules()
 
     @field_validator("hrv")
     @classmethod

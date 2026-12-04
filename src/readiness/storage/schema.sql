@@ -263,6 +263,31 @@ CREATE TABLE IF NOT EXISTS intervals_power_model (
     PRIMARY KEY (athlete_id, as_of, period, model)
 );
 
+-- A, B and C races from the intervals.icu calendar, a year back and a year ahead.
+CREATE TABLE IF NOT EXISTS intervals_race (
+    athlete_id  VARCHAR NOT NULL,
+    event_id    BIGINT  NOT NULL,
+    priority    VARCHAR NOT NULL,           -- A | B | C
+    date        DATE    NOT NULL,
+    name        VARCHAR,
+    sport       VARCHAR,
+    description VARCHAR,
+    PRIMARY KEY (athlete_id, event_id)
+);
+
+-- intervals.icu's projection of fitness and fatigue from today to the last race,
+-- from the planned workouts; planned_load is the day's planned workouts. Replaced
+-- on every sync. Past the last planned workout it assumes no training.
+CREATE TABLE IF NOT EXISTS intervals_projection (
+    athlete_id   VARCHAR NOT NULL,
+    date         DATE    NOT NULL,
+    fetched_on   DATE    NOT NULL,
+    ctl          DOUBLE,
+    atl          DOUBLE,
+    planned_load DOUBLE  NOT NULL,
+    PRIMARY KEY (athlete_id, date)
+);
+
 -- The coach's own weekly rating per athlete (the dashboard's only write). Local only.
 CREATE TABLE IF NOT EXISTS coach_rating (
     athlete_id VARCHAR     NOT NULL,

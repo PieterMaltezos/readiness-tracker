@@ -20,6 +20,11 @@ and a live read-only check on 2026-12-03:
       MORTON_3P, FFT_CURVES, ECP with criticalPower, wPrime (J), pMax, ftp. The
       date range includes its end date. An athlete without ride power gets an
       empty list. Rides synced from Strava are not available through the API.
+- Wellness for future dates (checked 2026-12-04) carries intervals.icu's own
+      projection of ctl and atl from the planned workouts: it follows
+      x += (load - x) * (1 - exp(-1/42)) for ctl and 1/7 for atl on the summed
+      icu_training_load of WORKOUT events (within 0.2), up to the last calendar
+      event. Race events (RACE_A/B/C) carry no projection of their own.
 
 intervals.icu has no personal sleep need, so sleep is compared with the athlete's
 sleep_need_hours from athletes.yaml.
@@ -69,6 +74,10 @@ ACTIVITY_STATE = f"activities.v{FIELDS_VERSION}"
 PLAN_CATEGORIES = "WORKOUT,RACE_A,RACE_B,RACE_C"
 PLAN_BACK_DAYS = 5
 PLAN_AHEAD_DAYS = 14
+RACE_CATEGORIES = "RACE_A,RACE_B,RACE_C"
+SEASON_BACK_DAYS = 365
+SEASON_AHEAD_DAYS = 365
+PROJECTION_MIN_DAYS = 56  # project at least 8 weeks ahead, races or not
 POWER_SPORT = "Ride"
 POWER_WINDOW_DAYS = 42
 POWER_SEASON_DAYS = 365
@@ -232,6 +241,45 @@ def parse_health(athlete_id: str, ev: dict) -> dict:
         "name": ev.get("name"),
         "description": (ev.get("description") or "").strip() or None,
     }
+
+
+def parse_race(athlete_id: str, ev: dict) -> dict:
+    return {
+        "athlete_id": athlete_id,
+        "event_id": int(ev["id"]),
+        "priority": ev["category"].removeprefix("RACE_"),
+        "date": date.fromisoformat(ev["start_date_local"][:10]),
+        "name": ev.get("name") or None,
+        "sport": ev.get("type") or None,
+        "description": ev.get("description") or None,
+    }
+
+
+def parse_projection(
+    athlete_id: str, today: date, end: date, wellness: list[dict], workouts: list[dict]
+) -> list[dict]:
+    """Future wellness rows (intervals.icu's projection) with the day's planned load."""
+    planned: dict[date, float] = {}
+    for w in workouts:
+        if w.get("for_week") or not w.get("start_date_local") or w.get("category") != "WORKOUT":
+            continue
+        d = date.fromisoformat(w["start_date_local"][:10])
+        planned[d] = planned.get(d, 0.0) + float(w.get("icu_training_load") or 0)
+    out = []
+    for r in wellness:
+        d = date.fromisoformat(r["id"][:10])
+        if today <= d <= end:
+            out.append(
+                {
+                    "athlete_id": athlete_id,
+                    "date": d,
+                    "fetched_on": today,
+                    "ctl": r.get("ctl"),
+                    "atl": r.get("atl"),
+                    "planned_load": planned.get(d, 0.0),
+                }
+            )
+    return out
 
 
 def power_periods(as_of: date) -> dict[str, tuple[date, date]]:
@@ -479,6 +527,54 @@ class IntervalsIngest:
         self.db.upsert("intervals_power_model", models)
         self.db.set_sync_state(self.athlete_id, SOURCE, POWER_STATE, self.now())
         return len(points)
+
+    def sync_season(self) -> tuple[int, int]:
+        """Races a year back and ahead, and intervals.icu's fitness projection from
+        today to the last race (at least 8 weeks). Returns (races, projected days)."""
+        today = self._today()
+        lo = today - timedelta(days=SEASON_BACK_DAYS)
+        hi = today + timedelta(days=SEASON_AHEAD_DAYS)
+        evs = self.api.get(
+            f"/athlete/{self.intervals_id}/events",
+            "read races",
+            oldest=lo.isoformat(),
+            newest=hi.isoformat(),
+            category=RACE_CATEGORIES,
+        )
+        self.db.append_raw(self.athlete_id, SOURCE, "races", evs)
+        races = [
+            parse_race(self.athlete_id, e)
+            for e in evs
+            if e.get("start_date_local") and str(e.get("category", "")).startswith("RACE_")
+        ]
+        last = max((r["date"] for r in races if r["date"] >= today), default=today)
+        end = min(max(last, today + timedelta(days=PROJECTION_MIN_DAYS)), hi)
+        workouts = self.api.get(
+            f"/athlete/{self.intervals_id}/events",
+            "read planned workouts",
+            oldest=today.isoformat(),
+            newest=end.isoformat(),
+            category="WORKOUT",
+        )
+        rows = self.api.get(
+            f"/athlete/{self.intervals_id}/wellness",
+            "read the fitness projection",
+            oldest=today.isoformat(),
+            newest=end.isoformat(),
+            fields="id,ctl,atl",
+        )
+        self.db.append_raw(self.athlete_id, SOURCE, "projection", rows)
+        projection = parse_projection(self.athlete_id, today, end, rows, workouts)
+        self.db.con.execute(
+            "DELETE FROM intervals_race WHERE athlete_id = ? AND date BETWEEN ? AND ?",
+            [self.athlete_id, lo, hi],
+        )
+        self.db.con.execute(
+            "DELETE FROM intervals_projection WHERE athlete_id = ?", [self.athlete_id]
+        )
+        self.db.upsert("intervals_race", races)
+        self.db.upsert("intervals_projection", projection)
+        return len(races), len(projection)
 
     def sync_plan(self) -> SyncResult:
         """Planned workouts and races from 5 days back to 14 ahead. The API answer is

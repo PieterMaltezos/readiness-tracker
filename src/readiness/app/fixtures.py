@@ -57,6 +57,16 @@ def _load_intervals(db: Database, athlete: Athlete) -> None:
     now = datetime(2026, 11, 29, 6, tzinfo=UTC)
     span = (date(2026, 11, 24), date(2026, 12, 13))
     tp.store_events(db, aid, icu.SOURCE, events, span, now, FIXTURE_AS_OF, trust_empty=True)
+    races = json.loads((d / f"races_{icu_id}.json").read_text())
+    races += [e for e in evs if str(e.get("category")).startswith("RACE_")]
+    db.upsert("intervals_race", [icu.parse_race(aid, e) for e in races])
+    workouts = evs + json.loads((d / f"plan_{icu_id}.json").read_text())
+    future = json.loads((d / f"projection_{icu_id}.json").read_text())
+    end = date.fromisoformat(future[-1]["id"])
+    db.upsert(
+        "intervals_projection",
+        icu.parse_projection(aid, FIXTURE_AS_OF, end, future, workouts),
+    )
     power = json.loads((d / f"power_{icu_id}.json").read_text())["list"]
     periods = icu.power_periods(FIXTURE_AS_OF)
     by_id = {icu.curve_id(lo, hi): name for name, (lo, hi) in periods.items()}

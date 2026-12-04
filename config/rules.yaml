@@ -27,3 +27,14 @@ sleep:
 status:
   # Number of caution-level flags that escalate to talk to coach
   cautions_to_escalate: 3
+
+races:
+  # Race readiness (context only; it never changes the daily status). Form on race
+  # morning, (fitness - fatigue) as % of fitness, from intervals.icu's projection of
+  # the planned workouts. On track inside [low, high]; below is too tired, above
+  # too fresh (fitness is being lost).
+  form_pct:
+    A: [5, 20]      # fresh: a full taper
+    B: [-10, 20]    # grey zone or fresh: a short taper
+    C: [-30, 20]    # anything but high risk: a training race
+  plan_gap_days: 3  # if the plan ends earlier than this before the race: not planned yet
