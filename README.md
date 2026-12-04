@@ -81,6 +81,14 @@ Athletes come in two ways:
   per day, so a CP trend builds up. Rides without a power meter, and rides
   synced from Strava (which intervals.icu cannot share through its API), have
   no power. Context only; it never changes the status.
+- **Fresh vs fatigued power** (rides): the best efforts that started only after
+  the rider had already done 1,000 or 2,000 kJ of work in the ride
+  (`fatigue.after_kj` in `config/rules.yaml`), next to the fresh curve, with
+  critical power and W′ fitted the same way to both and the drop in %. Shows how
+  well power holds up late in a long race. Worked out here from each ride's power
+  stream, once per ride: intervals.icu has fatigued curves too, but only once each
+  athlete sets the thresholds in their own settings, which this tool never
+  writes. The team table shows the CP drop over the last 6 weeks. Context only.
 - **Coach rating**: once a week you rate each athlete green (on track), amber
   (watch) or red (concern) with a short note. It sits next to the automatic daily
   status, never changes it, and is kept per week as history. It is stored only
@@ -109,6 +117,10 @@ Athletes come in two ways:
 | 10 | Power profile (CP, W′, power-duration) | done, verified on real data |
 | 11 | Season calendar with race readiness | done, verified on real data |
 | 12 | Weekly coach report | done, verified on real data |
+| – | Lactate sheet (Google Sheets) and gear from intervals.icu | done, verified on real data |
+| 13 | Fresh vs fatigued power (durability) | done, verified on real data |
+| 14 | Weather (Open-Meteo) for sessions and races | next |
+| 15 | Equipment for conditions, incident log, tyre pressure for today's session | planned |
 
 ## Setup
 
@@ -321,6 +333,17 @@ table. Typing in the tab is overwritten: correct the comment or the intervals in
 intervals.icu instead. Cells are written as plain values, so a comment starting
 with `=` never becomes a formula.
 
+### Fatigued power
+
+```bash
+uv run readiness fatigue          # work out fatigued power for new long rides now
+```
+
+The morning job does this too. The first run reads the power stream of every
+ride of the last 12 months with at least 1,000 kJ (about two minutes for 400
+rides); after that only new rides are read. A ride that cannot be read is tried
+again the next day. Changing `fatigue.after_kj` works every ride out again.
+
 ### Gear
 
 ```bash
@@ -364,7 +387,7 @@ weeks daily. **Refresh gear and lactate** on the team page reads both now.
 |---|---|---|
 | `.env` | client ID and secret, API key, feed URLs, paths | no |
 | `config/athletes.yaml` | athletes, timezone, which sources each one has | no |
-| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets | yes |
+| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets, fatigued-power thresholds | yes |
 | `data/` | database, weekly reports, lactate.xlsx, OAuth tokens (mode 0600), Google key | no |
 
 Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example
@@ -379,6 +402,8 @@ Changing a threshold in `rules.yaml`: bump `rule_version` too. Useful settings:
 - `sleep.need_basis`: `baseline` (default) or `total`. WHOOP's total need adds
   sleep debt and recent strain, which double-counts with the 3-night check.
 - `status.cautions_to_escalate` (3): this many cautions together means talk to coach
+- `fatigue.after_kj` ([1000, 2000]): 1 to 3 work thresholds for fatigued power.
+  Context only, so no `rule_version` bump is needed.
 
 ## Privacy
 

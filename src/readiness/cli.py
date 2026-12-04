@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import httpx
 from dotenv import load_dotenv
 
-from readiness.config import RecoverySourceKind, Settings, load_athletes
+from readiness.config import RecoverySourceKind, Settings, load_athletes, load_rules
 from readiness.sources.whoop import (
     AuthorizationRequired,
     TokenStore,
@@ -146,7 +146,6 @@ def cmd_tp_sync(settings: Settings, args: argparse.Namespace) -> int:
 def cmd_status(settings: Settings, args: argparse.Namespace) -> int:
     from datetime import date, timedelta
 
-    from readiness.config import load_rules
     from readiness.model.rules import evaluate
     from readiness.sources import registry
 
@@ -280,7 +279,6 @@ def cmd_athletes(settings: Settings, args: argparse.Namespace) -> int:
 def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
     from logging.handlers import RotatingFileHandler
 
-    from readiness.config import load_rules
     from readiness.jobs.morning import JobError, MorningJob, single_instance
     from readiness.notify.local import alert_failure, clear_failure
 
@@ -360,7 +358,6 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
 def cmd_report(settings: Settings, args: argparse.Namespace) -> int:
     from datetime import date
 
-    from readiness.config import load_rules
     from readiness.report import last_full_week, write_report
 
     athletes = load_athletes(settings.athletes_file).athletes
@@ -442,6 +439,31 @@ def cmd_gear(settings: Settings, args: argparse.Namespace) -> int:
     for e in out.errors:
         print(e, file=sys.stderr)
     return 1 if out.errors else 0
+
+
+def cmd_fatigue(settings: Settings, args: argparse.Namespace) -> int:
+    """Fatigued power per ride from intervals.icu (the morning job does this too)."""
+    from readiness.sources.intervals import IntervalsApi, IntervalsIngest
+
+    if settings.intervals_api_key is None:
+        print("INTERVALS_API_KEY is not set in .env", file=sys.stderr)
+        return 1
+    rules = load_rules(settings.rules_file)
+    athletes = [a for a in load_athletes(settings.athletes_file).athletes if a.intervals_id()]
+    errors = 0
+    with httpx.Client(timeout=60) as http, Database(settings.data_dir / "readiness.duckdb") as db:
+        api = IntervalsApi(settings.intervals_api_key.get_secret_value(), http)
+        for a in athletes:
+            try:
+                ing = IntervalsIngest(db, api, a.id, a.intervals_id(), a.tz)
+                done, left = ing.sync_fatigue(rules.fatigue.after_kj, args.max_rides)
+            except Exception as exc:
+                print(f"{a.display_name}: {exc}", file=sys.stderr)
+                errors += 1
+                continue
+            more = f", {left} left: run again" if left else ""
+            print(f"{a.display_name}: {done} rides worked out{more}")
+    return 1 if errors else 0
 
 
 def cmd_schedule(settings: Settings, args: argparse.Namespace) -> int:
@@ -535,6 +557,12 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("gear", help="read gear from intervals.icu, for the dashboard")
     p.set_defaults(func=cmd_gear)
+
+    p = sub.add_parser("fatigue", help="work out fatigued power per ride from intervals.icu")
+    p.add_argument(
+        "--max-rides", type=int, default=250, help="power streams to read per athlete (250)"
+    )
+    p.set_defaults(func=cmd_fatigue)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
     p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")

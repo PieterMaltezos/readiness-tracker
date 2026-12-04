@@ -84,6 +84,9 @@ POWER_SPORT = "Ride"
 POWER_WINDOW_DAYS = 42
 POWER_SEASON_DAYS = 365
 POWER_STATE = "power"
+FATIGUE_STATE = "fatigue"
+FATIGUE_FIELDS = "id,start_date_local,type,icu_joules"
+FATIGUE_MAX_STREAMS = 250  # per athlete per run; the rest follow on the next run
 HARD_IF = 90  # icu_intensity, % of threshold, when nothing else tells
 MODERATE_IF = 80
 
@@ -470,6 +473,53 @@ def parse_event(ev: dict) -> FeedEvent:
 # --- ingest -----------------------------------------------------------------------------
 
 
+def store_fatigue(
+    db: Database,
+    athlete_id: str,
+    activity_id: str,
+    day: date,
+    watts: list,
+    after_kj: list[int],
+    now: datetime,
+) -> None:
+    """One ride's fatigued bests (model.durability). A ride without power is kept
+    with no bests, so its stream is not read again."""
+    from readiness.model.durability import best_after, thresholds_key, work_kj
+
+    best = best_after(watts, after_kj) if watts else {}
+    db.con.execute(
+        "DELETE FROM fatigue_best WHERE athlete_id = ? AND activity_id = ?",
+        [athlete_id, activity_id],
+    )
+    db.upsert(
+        "fatigue_ride",
+        [
+            {
+                "athlete_id": athlete_id,
+                "activity_id": activity_id,
+                "date": day,
+                "work_kj": work_kj(watts) if watts else None,
+                "thresholds": thresholds_key(after_kj),
+                "computed_at": now,
+            }
+        ],
+    )
+    db.upsert(
+        "fatigue_best",
+        [
+            {
+                "athlete_id": athlete_id,
+                "activity_id": activity_id,
+                "after_kj": kj,
+                "secs": s,
+                "watts": w,
+            }
+            for kj, pts in best.items()
+            for s, w in pts.items()
+        ],
+    )
+
+
 class IntervalsIngest:
     def __init__(
         self,
@@ -673,6 +723,78 @@ class IntervalsIngest:
         self.db.upsert("intervals_power_model", models)
         self.db.set_sync_state(self.athlete_id, SOURCE, POWER_STATE, self.now())
         return len(points)
+
+    def sync_fatigue(
+        self, after_kj: list[int], max_streams: int = FATIGUE_MAX_STREAMS
+    ) -> tuple[int, int]:
+        """Fatigued power per ride (model.durability) for the last 12 months. Rides
+        with at least the lowest threshold of work have their power stream read
+        once, newest first; rides that left the window or were deleted are dropped.
+        Returns (rides worked out now, rides left for the next run)."""
+        from readiness.model.durability import thresholds_key
+
+        today = self._today()
+        oldest = today - timedelta(days=POWER_SEASON_DAYS - 1)
+        acts = self.api.get(
+            f"/athlete/{self.intervals_id}/activities",
+            "read rides",
+            oldest=oldest.isoformat(),
+            newest=today.isoformat(),
+            fields=FATIGUE_FIELDS,
+        )
+        key = thresholds_key(after_kj)
+        low = min(after_kj) * 1000
+        rides = {
+            str(a["id"]): a
+            for a in acts
+            if a.get("id") is not None
+            and a.get("start_date_local")
+            and "Ride" in (a.get("type") or "")
+            and (a.get("icu_joules") or 0) >= low
+        }
+        stored = {
+            r["activity_id"]: r["thresholds"]
+            for r in self.db.query(
+                "SELECT activity_id, thresholds FROM fatigue_ride WHERE athlete_id = ?",
+                [self.athlete_id],
+            )
+        }
+        stale = [aid for aid, t in stored.items() if aid not in rides or t != key]
+        for table in ("fatigue_best", "fatigue_ride") if stale else ():
+            self.db.con.executemany(
+                f"DELETE FROM {table} WHERE athlete_id = ? AND activity_id = ?",
+                [[self.athlete_id, aid] for aid in stale],
+            )
+        done = {aid for aid, t in stored.items() if t == key and aid in rides}
+        todo = sorted(
+            (a for aid, a in rides.items() if aid not in done),
+            key=lambda a: a["start_date_local"],
+            reverse=True,
+        )
+        batch = todo[:max_streams]
+        failed: list[str] = []
+        for a in batch:
+            aid = str(a["id"])
+            try:
+                streams = self.api.get(f"/activity/{aid}/streams.json", "read power", types="watts")
+            except Exception as exc:  # retried on the next run
+                log.warning("%s: power for ride %s: %s", self.athlete_id, aid, exc)
+                failed.append(str(exc))
+                continue
+            watts = next(
+                (
+                    s.get("data") or []
+                    for s in streams
+                    if isinstance(s, dict) and s.get("type") == "watts"
+                ),
+                [],
+            )
+            day = date.fromisoformat(a["start_date_local"][:10])
+            store_fatigue(self.db, self.athlete_id, aid, day, watts, after_kj, self.now())
+        if batch and len(failed) == len(batch):
+            raise IntervalsError(f"no ride's power could be read: {failed[-1]}")
+        self.db.set_sync_state(self.athlete_id, SOURCE, FATIGUE_STATE, self.now())
+        return len(batch) - len(failed), len(todo) - len(batch)
 
     def sync_season(self) -> tuple[int, int]:
         """Races a year back and ahead, and intervals.icu's fitness projection from

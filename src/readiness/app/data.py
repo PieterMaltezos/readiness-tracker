@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 from readiness.config import Athlete, Rules
 from readiness.model.baselines import compare
+from readiness.model.durability import Durability, durability
 from readiness.model.gear import GearItem, gear
 from readiness.model.load import LoadSummary, load_summary
 from readiness.model.monitor import (
@@ -75,6 +76,7 @@ class DashboardData:
     energy: EnergySummary | None = None
     weeks: list[WeekView] = field(default_factory=list)  # oldest first, this week last
     power: PowerProfile | None = None
+    durability: Durability | None = None
     season: SeasonView | None = None
     gear: list[GearItem] | None = None  # None: nobody has gear in intervals.icu
     unregistered_bikes: list[str] = field(default_factory=list)
@@ -157,7 +159,12 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         feels=session_feels(db, athlete.id, as_of - timedelta(days=FEED_DAYS - 1), as_of),
         health=health_cases(db, athlete.id, as_of),
         energy=energy(db, athlete.id, as_of, n_days=TREND_DAYS),
-        power=power_profile(db, athlete.id, as_of) if athlete.intervals_id() else None,
+        power=(power := power_profile(db, athlete.id, as_of) if athlete.intervals_id() else None),
+        durability=(
+            durability(db, athlete.id, as_of, rules.fatigue.after_kj, power)
+            if power is not None
+            else None
+        ),
         season=season(db, athlete.id, as_of, rules.races) if athlete.intervals_id() else None,
         gear=g.current(athlete.id) if (g := gear(db, as_of)) else None,
         unregistered_bikes=[
@@ -198,6 +205,7 @@ class TeamRow:
     energy: EnergySummary | None = None
     rating: CoachRating | None = None  # this week's, or else last week's
     power: PowerProfile | None = None
+    durability: tuple[int, float] | None = None  # (after kJ, CP drop %), last 6 weeks
     season: SeasonView | None = None
     gear: tuple[int, int] | None = None  # (overdue, due soon); None: no gear
 
@@ -267,7 +275,8 @@ def load_team(
                 feel_sessions_7d=len(feels),
                 energy=energy(db, a.id, as_of, n_days=RECENT_DAYS + 1),
                 rating=latest(db, a.id, as_of),
-                power=power_profile(db, a.id, as_of),
+                power=(power := power_profile(db, a.id, as_of)),
+                durability=durability(db, a.id, as_of, rules.fatigue.after_kj, power).headline(),
                 season=season(db, a.id, as_of, rules.races),
                 gear=(
                     g.attention(a.id)

@@ -61,7 +61,10 @@ class FakeIntervals:
             return httpx.Response(200, json=msgs)
         ma = _ACTIVITY.match(request.url.path)
         if ma and request.method == "GET":
-            if ma[1] not in self.intervals and ma[1] not in self.streams:
+            known = any(
+                str(a.get("id")) == ma[1] for acts in self.activities.values() for a in acts
+            )
+            if ma[1] not in self.intervals and ma[1] not in self.streams and not known:
                 return httpx.Response(404)
             if ma[2] == "intervals":
                 body = {"id": ma[1], "icu_intervals": self.intervals.get(ma[1], [])}

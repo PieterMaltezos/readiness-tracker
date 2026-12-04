@@ -176,6 +176,20 @@ class RaceRules(BaseModel):
         return v
 
 
+class FatigueRules(BaseModel):
+    """Fatigued power: best efforts that start after this much work in a ride (kJ).
+    Context only, like the power profile."""
+
+    after_kj: list[int] = [1000, 2000]
+
+    @field_validator("after_kj")
+    @classmethod
+    def _thresholds(cls, v: list[int]) -> list[int]:
+        if not 1 <= len(v) <= 3 or any(k < 100 for k in v) or len(set(v)) != len(v):
+            raise ValueError("fatigue.after_kj needs 1 to 3 different values of at least 100 kJ")
+        return sorted(v)
+
+
 class Rules(BaseModel):
     rule_version: str
     history: HistoryRules
@@ -184,6 +198,7 @@ class Rules(BaseModel):
     sleep: SleepRules
     status: StatusRules
     races: RaceRules = RaceRules()
+    fatigue: FatigueRules = FatigueRules()
 
     @field_validator("hrv")
     @classmethod

@@ -30,6 +30,7 @@ from readiness.app.data import (
     team_kit,
 )
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
+from readiness.model.durability import Durability
 from readiness.model.gear import STATUS_STYLE as GEAR_STATUS
 from readiness.model.gear import GearItem, gear
 from readiness.model.load import LoadSummary
@@ -499,6 +500,164 @@ def cp_trend_chart(p: PowerProfile) -> alt.Chart:
     )
 
 
+FATIGUE_DASH = [[1, 0], [6, 3], [2, 2]]  # first, second and third threshold
+
+
+def _kj(kj: int) -> str:
+    return f"{kj:,} kJ"
+
+
+def durability_tiles(d: Durability, period: str) -> None:
+    fresh = d.fresh_cp(period)
+    c = st.columns(1 + len(d.after_kj))
+    off = {"delta_color": "off", "delta_arrow": "off"}
+    c[0].metric(
+        "CP fresh",
+        _fmt(fresh and fresh.cp, "{:.0f} W"),
+        _fmt(fresh and fresh.w_prime / 1000, "W′ {:.1f} kJ") if fresh else None,
+        **off,
+    )
+    for col, kj in zip(c[1:], d.after_kj, strict=True):
+        curve = d.curve(period, kj)
+        fit = curve.cp
+        drop = _pct_text(d.cp_drop_pct(period, kj))
+        rides = f"{curve.rides} ride{'s' * (curve.rides != 1)}"
+        wp = None if fit is None else f"W′ {fit.w_prime / 1000:.1f} kJ"
+        col.metric(
+            f"CP after {_kj(kj)}",
+            _fmt(fit and fit.cp, "{:.0f} W"),
+            " · ".join(x for x in (drop, wp, rides) if x),
+            **off,
+        )
+
+
+def durability_chart(d: Durability, period: str) -> alt.Chart:
+    rows = [
+        {"curve": "Fresh", "secs": s, "watts": w, "date": None}
+        for s, w in d.fresh.get(period, {}).items()
+        if s in dict(DURATIONS)
+    ]
+    for kj in d.after_kj:
+        for s, e in d.curve(period, kj).points.items():
+            rows.append({"curve": f"After {_kj(kj)}", "secs": s, "watts": e.watts, "date": e.date})
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df["date"])
+    ticks = [s for s, _ in DURATIONS]
+    labels = dict(DURATIONS)
+    expr = " : ".join(f"datum.value == {s} ? '{labels[s]}'" for s in ticks) + " : ''"
+    domain = ["Fresh"] + [f"After {_kj(k)}" for k in d.after_kj]
+    return (
+        alt.Chart(df, title=f"Fresh vs fatigued power, {PERIOD_LABEL[period].lower()}")
+        .mark_line(strokeWidth=2.5, interpolate="monotone", point=True, clip=True)
+        .encode(
+            x=alt.X(
+                "secs:Q",
+                title=None,
+                scale=alt.Scale(type="log", domain=[5, 3600]),
+                axis=alt.Axis(values=ticks, labelExpr=expr, grid=False),
+            ),
+            y=alt.Y("watts:Q", title="W", scale=alt.Scale(zero=False)),
+            color=alt.Color(
+                "curve:N",
+                scale=alt.Scale(domain=domain, range=[SERIES] + [FATIGUE] * len(d.after_kj)),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            strokeDash=alt.StrokeDash(
+                "curve:N",
+                scale=alt.Scale(domain=domain, range=[[1, 0]] + FATIGUE_DASH[: len(d.after_kj)]),
+                legend=None,
+            ),
+            tooltip=[
+                "curve:N",
+                alt.Tooltip("secs:Q", title="Seconds"),
+                alt.Tooltip("watts:Q", title="W", format=".0f"),
+                alt.Tooltip("date:T", title="Ride", format="%a %-d %b %Y"),
+            ],
+        )
+        .properties(height=300)
+    )
+
+
+def durability_table(d: Durability, period: str) -> None:
+    out = []
+    for r in d.rows(period):
+        row = {"Duration": r.label, "Fresh (W)": _fmt(r.fresh)}
+        for kj in d.after_kj:
+            e = r.fatigued.get(kj)
+            row[f"After {_kj(kj)} (W)"] = _fmt(e and e.watts)
+            row[f"Drop at {_kj(kj)}"] = _pct_text(r.drop_pct(kj)) or "–"
+        out.append(row)
+    st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
+
+
+def durability_trend_chart(d: Durability) -> alt.Chart | None:
+    rows = [
+        {"curve": f"After {_kj(kj)}", "date": day, "cp": cp}
+        for kj in d.after_kj
+        for day, cp in d.trend(kj)
+    ]
+    if len(rows) < 4:
+        return None
+    df = pd.DataFrame(rows)
+    df["date"] = pd.to_datetime(df["date"])
+    domain = [f"After {_kj(k)}" for k in d.after_kj]
+    return (
+        alt.Chart(df, title="Fatigued critical power, rolling 6 weeks")
+        .mark_line(strokeWidth=2.5, point=alt.OverlayMarkDef(color=FATIGUE), color=FATIGUE)
+        .encode(
+            x=alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False)),
+            y=alt.Y("cp:Q", title="W", scale=alt.Scale(zero=False)),
+            strokeDash=alt.StrokeDash(
+                "curve:N",
+                scale=alt.Scale(domain=domain, range=FATIGUE_DASH[: len(d.after_kj)]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            tooltip=[
+                "curve:N",
+                alt.Tooltip("date:T", title="6 weeks to", format="%a %-d %b"),
+                alt.Tooltip("cp:Q", title="CP", format=".0f"),
+            ],
+        )
+        .properties(height=200)
+    )
+
+
+def durability_section(d: Durability) -> None:
+    st.subheader("Fresh vs fatigued power")
+    if not d.available:
+        st.write(
+            f"No rides with power and at least {_kj(d.after_kj[0])} of work in the last "
+            "12 months yet. Long rides are worked out in the morning job, or with "
+            "`readiness fatigue`."
+        )
+        return
+    period = st.radio(
+        "Period",
+        ["recent", "season"],
+        format_func=PERIOD_LABEL.get,
+        horizontal=True,
+        key="durability_period",
+        label_visibility="collapsed",
+    )
+    durability_tiles(d, period)
+    st.altair_chart(durability_chart(d, period), width="stretch")
+    durability_table(d, period)
+    st.caption(
+        "Fatigued: the best efforts that started after the rider had already done "
+        f"{' or '.join(_kj(k) for k in d.after_kj)} of work in the ride, worked out "
+        "from each ride's power stream. Fresh: intervals.icu's power curve. CP and W′ "
+        "here are fitted the same way to both (2 to 20 minute bests), so they can "
+        "differ from intervals.icu's CP above. A small drop means power that holds up "
+        "late in a race; a big one can also mean there were no hard efforts late in "
+        "long rides. When late efforts were short ones, fatigued CP can even come out "
+        "above fresh, with a much lower W′: read the two together, and the table per "
+        "duration. Thresholds are in config/rules.yaml."
+    )
+    trend = durability_trend_chart(d)
+    if trend is not None:
+        st.altair_chart(trend, width="stretch")
+
+
 def status_card(data: DashboardData) -> None:
     icon, label, colour = STATUS_STYLE[data.today.status.value]
     st.markdown(
@@ -736,6 +895,10 @@ def season_strip(rows: list[TeamRow], as_of: date) -> alt.Chart | None:
     )
 
 
+def _durability_cell(d: tuple[int, float] | None) -> str:
+    return "–" if d is None else f"{d[1]:+.0f}% after {_kj(d[0])}"
+
+
 def _cp_cell(p: PowerProfile | None) -> str:
     cp = p.recent_cp if p is not None else None
     if cp is None or not cp.cp:
@@ -883,6 +1046,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
                 "Form": "–" if ls.form_pct is None else f"{ls.form_pct:+.0f}% {ls.zone}",
                 "Last 7 days": f"{ls.hours_7d:.1f} h · {ls.load_7d:.0f}" if ls.available else "–",
                 "CP": _cp_cell(r.power),
+                "Fatigued CP": _durability_cell(r.durability),
                 "Next race": _race_cell(r.season),
                 "Gear": _gear_cell(r.gear),
                 "Feel · notes": feel,
@@ -948,6 +1112,7 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         "on the athlete page); last week's shows until you rate the new week. "
         "Form is (fitness − fatigue) as % of fitness. Last 7 days: hours · load. "
         "CP: critical power over the last 6 weeks (change vs the 6 weeks before). "
+        "Fatigued CP: how much lower CP is late in long rides, last 6 weeks. "
         "Next race: priority, when, and readiness on race morning. "
         "Gear: items overdue or due soon for service. "
         "Rough: sessions felt poor or weak, or "
@@ -1342,6 +1507,8 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
             )
             if sum(1 for m in data.power.cp_history if m.cp) >= 7:
                 st.altair_chart(cp_trend_chart(data.power), width="stretch")
+        if data.durability is not None and data.power.available:
+            durability_section(data.durability)
 
     if data.energy is not None:
         st.divider()

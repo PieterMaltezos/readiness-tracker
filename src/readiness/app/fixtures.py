@@ -76,6 +76,48 @@ def _load_intervals(db: Database, athlete: Athlete) -> None:
         points, models = icu.parse_power_curve(aid, name, *periods[name], FIXTURE_AS_OF, c)
         db.upsert("intervals_power_curve", points)
         db.upsert("intervals_power_model", models)
+    _fixture_fatigue(db, aid, acts, power)
+
+
+def _synthetic_watts(a: dict, season: dict[int, float], seed: int) -> list[float]:
+    """A long ride as a 1 s power stream: steady riding with the work of the ride,
+    then hard efforts in the last third, a little below the rider's fresh bests
+    (more so the later they come)."""
+    import random
+
+    rnd = random.Random(seed)
+    n = int(a["moving_time"])
+    efforts = [(1200, 0.93), (300, 0.9), (60, 0.88), (15, 0.85)]
+    hard = [(s, season[s] * f * rnd.uniform(0.94, 1.0)) for s, f in efforts if s in season]
+    extra = sum(s * w for s, w in hard)
+    base = max(80.0, (a["icu_joules"] - extra) / max(n - sum(s for s, _ in hard), 1))
+    w = [base * rnd.uniform(0.85, 1.15) for _ in range(n)]
+    at = int(n * rnd.uniform(0.7, 0.8))
+    for secs, watts in hard:
+        if at + secs >= n:
+            break
+        w[at : at + secs] = [watts] * secs
+        at += secs + 600
+    return w
+
+
+def _fixture_fatigue(db: Database, aid: str, acts: list[dict], power: list[dict]) -> None:
+    from readiness.config import FatigueRules
+
+    after_kj = FatigueRules().after_kj
+    season = next((c for c in power if c["id"].endswith(FIXTURE_AS_OF.isoformat())), None)
+    if season is None:
+        return
+    fresh = dict(zip(season["secs"], season["watts"], strict=False))
+    now = datetime(2026, 11, 29, 6, tzinfo=UTC)
+    for i, a in enumerate(acts):
+        if "Ride" not in (a.get("type") or "") or (a.get("icu_joules") or 0) < after_kj[0] * 1000:
+            continue
+        day = date.fromisoformat(a["start_date_local"][:10])
+        if day > FIXTURE_AS_OF:
+            continue
+        watts = _synthetic_watts(a, fresh, seed=i)
+        icu.store_fatigue(db, aid, str(a["id"]), day, watts, after_kj, now)
 
 
 def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Database:

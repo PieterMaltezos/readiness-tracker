@@ -177,6 +177,12 @@ class MorningJob:
             except Exception as exc:
                 run.errors.append(f"intervals.icu power sync: {exc}")
             try:
+                done, left = self._intervals(athlete).sync_fatigue(self.rules.fatigue.after_kj)
+                if left:
+                    log.info("%s: fatigued power for %d rides, %d next run", athlete.id, done, left)
+            except Exception as exc:
+                run.errors.append(f"intervals.icu fatigued power sync: {exc}")
+            try:
                 self._intervals(athlete).sync_season()
             except Exception as exc:
                 run.errors.append(f"intervals.icu season sync: {exc}")

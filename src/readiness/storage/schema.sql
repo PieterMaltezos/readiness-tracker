@@ -410,3 +410,27 @@ CREATE TABLE IF NOT EXISTS gear_sync (           -- how far back rides were read
     oldest      DATE    NOT NULL,
     synced_at   TIMESTAMPTZ NOT NULL
 );
+
+-- Fatigued power (phase 13): per ride, the best power per duration from efforts
+-- that start once the ride's work reaches each threshold in rules.yaml, worked out
+-- from the ride's power stream. thresholds holds the thresholds used ("1000,2000"),
+-- so a change in rules.yaml works the rides out again. A ride without power keeps
+-- its fatigue_ride row (no best rows), so its stream is not read again.
+CREATE TABLE IF NOT EXISTS fatigue_ride (
+    athlete_id  VARCHAR     NOT NULL,
+    activity_id VARCHAR     NOT NULL,
+    date        DATE        NOT NULL,
+    work_kj     DOUBLE,
+    thresholds  VARCHAR     NOT NULL,
+    computed_at TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (athlete_id, activity_id)
+);
+
+CREATE TABLE IF NOT EXISTS fatigue_best (
+    athlete_id  VARCHAR NOT NULL,
+    activity_id VARCHAR NOT NULL,
+    after_kj    INTEGER NOT NULL,
+    secs        INTEGER NOT NULL,
+    watts       DOUBLE  NOT NULL,
+    PRIMARY KEY (athlete_id, activity_id, after_kj, secs)
+);

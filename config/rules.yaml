@@ -38,3 +38,9 @@ races:
     B: [-10, 20]    # grey zone or fresh: a short taper
     C: [-30, 20]    # anything but high risk: a training race
   plan_gap_days: 3  # if the plan ends earlier than this before the race: not planned yet
+
+fatigue:
+  # Fatigued power (context only): best efforts that start once a ride's work has
+  # reached each of these (kJ). 1 to 3 values. Changing them works every ride of
+  # the last 12 months out again on the next sync.
+  after_kj: [1000, 2000]
