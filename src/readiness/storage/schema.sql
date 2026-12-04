@@ -233,6 +233,36 @@ CREATE TABLE IF NOT EXISTS intervals_health (
     PRIMARY KEY (athlete_id, event_id)
 );
 
+-- Best power per duration (rides) from intervals.icu, for three periods ending on
+-- as_of: recent (42 days), previous (the 42 days before) and season (365 days).
+-- Only the latest fetch is kept; the CP models below keep their history.
+CREATE TABLE IF NOT EXISTS intervals_power_curve (
+    athlete_id  VARCHAR NOT NULL,
+    period      VARCHAR NOT NULL,           -- recent | previous | season
+    secs        INTEGER NOT NULL,
+    as_of       DATE    NOT NULL,
+    start_date  DATE    NOT NULL,
+    end_date    DATE    NOT NULL,
+    watts       DOUBLE  NOT NULL,
+    wkg         DOUBLE,
+    activity_id VARCHAR,
+    PRIMARY KEY (athlete_id, period, secs)
+);
+
+-- intervals.icu's power models fitted to each period's curve, one row per day.
+CREATE TABLE IF NOT EXISTS intervals_power_model (
+    athlete_id VARCHAR NOT NULL,
+    as_of      DATE    NOT NULL,
+    period     VARCHAR NOT NULL,
+    model      VARCHAR NOT NULL,            -- MS_2P | MORTON_3P | FFT_CURVES | ECP
+    cp         INTEGER,                     -- critical power, W
+    w_prime    INTEGER,                     -- J
+    p_max      INTEGER,                     -- W
+    ftp        INTEGER,
+    weight_kg  DOUBLE,
+    PRIMARY KEY (athlete_id, as_of, period, model)
+);
+
 -- The coach's own weekly rating per athlete (the dashboard's only write). Local only.
 CREATE TABLE IF NOT EXISTS coach_rating (
     athlete_id VARCHAR     NOT NULL,

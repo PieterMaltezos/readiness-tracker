@@ -57,6 +57,14 @@ def _load_intervals(db: Database, athlete: Athlete) -> None:
     now = datetime(2026, 11, 29, 6, tzinfo=UTC)
     span = (date(2026, 11, 24), date(2026, 12, 13))
     tp.store_events(db, aid, icu.SOURCE, events, span, now, FIXTURE_AS_OF, trust_empty=True)
+    power = json.loads((d / f"power_{icu_id}.json").read_text())["list"]
+    periods = icu.power_periods(FIXTURE_AS_OF)
+    by_id = {icu.curve_id(lo, hi): name for name, (lo, hi) in periods.items()}
+    for c in power:
+        name = by_id[c["id"]]
+        points, models = icu.parse_power_curve(aid, name, *periods[name], FIXTURE_AS_OF, c)
+        db.upsert("intervals_power_curve", points)
+        db.upsert("intervals_power_model", models)
 
 
 def fixture_database(athlete_id: str = "me", tz: ZoneInfo | None = None) -> Database:

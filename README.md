@@ -68,6 +68,12 @@ Athletes come in two ways:
   carbs the athlete logs in the wellness entry against calories burned in
   training, with carbs in g/kg from their latest weight. A day without an entry
   stays empty, never zero. Like training load, this is context for the status.
+- **Power profile** (intervals.icu, rides): best power from 5 s to 60 min for
+  the last 6 weeks, the 6 weeks before and the last 12 months, in W and W/kg,
+  with critical power and W′ from intervals.icu's 2-parameter model. CP is kept
+  per day, so a CP trend builds up. Rides without a power meter, and rides
+  synced from Strava (which intervals.icu cannot share through its API), have
+  no power. Context only; it never changes the status.
 - **Coach rating**: once a week you rate each athlete green (on track), amber
   (watch) or red (concern) with a short note. It sits next to the automatic daily
   status, never changes it, and is kept per week as history. It is stored only
@@ -93,8 +99,8 @@ Athletes come in two ways:
 | 7 | Athletes through intervals.icu, training load, team dashboard | done, verified on real data |
 | 8 | Athlete comments, sick and injured log, energy balance | done, verified on real data |
 | 9 | Weekly coach rating (red, amber, green) | done |
-| 10 | Power profile (CP, W′, power-duration) | next |
-| 11 | Season calendar with race readiness | planned |
+| 10 | Power profile (CP, W′, power-duration) | done, verified on real data |
+| 11 | Season calendar with race readiness | next |
 | 12 | Weekly coach report | planned |
 
 ## Setup
@@ -224,11 +230,11 @@ uv run readiness dashboard
 ```
 
 Open http://127.0.0.1:8501. It starts on the team page: one row per athlete with
-status, your weekly rating, the reasons, today's plan, fitness, fatigue, form, hours and load, and a
+status, your weekly rating, the reasons, today's plan, critical power, fitness, fatigue, form, hours and load, and a
 strip with each athlete's status over the last 28 days. Pick an athlete at the
 top for their page: status and reasons, today's plan, your rating for this
 week (with 8 weeks of ratings next to the daily statuses), training load (with a
-fitness and fatigue chart), 8 weeks of HRV, resting HR and sleep, and the next 7
+fitness and fatigue chart), power profile, 8 weeks of HRV, resting HR and sleep, and the next 7
 days. `--athlete me` opens on one athlete; `--date 2026-11-28` shows another day;
 `--fixtures` shows synthetic data.
 

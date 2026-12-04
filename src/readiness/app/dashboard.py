@@ -31,6 +31,7 @@ from readiness.app.data import (
 from readiness.config import Athlete, Rules, Settings, load_athletes, load_rules
 from readiness.model.load import LoadSummary
 from readiness.model.monitor import EnergySummary
+from readiness.model.power import DURATIONS, PowerProfile
 from readiness.model.rating import NOTE_MAX, RATING_STYLE, RATINGS, clear_rating, set_rating
 from readiness.model.rules import Level
 from readiness.sources.base import PlannedSession
@@ -186,6 +187,140 @@ def load_chart(ls: LoadSummary) -> alt.LayerChart:
         )
     )
     return alt.layer(bars, curves, title="Fitness, fatigue and daily load").properties(height=300)
+
+
+PERIOD_LABEL = {
+    "recent": "Last 6 weeks",
+    "previous": "6 weeks before",
+    "season": "Last 12 months",
+}
+
+
+def _pct_text(v: float | None, suffix: str = "") -> str | None:
+    return None if v is None else f"{v:+.0f}%{suffix}"
+
+
+def power_tiles(p: PowerProfile, as_of: date) -> None:
+    st.subheader("Power profile")
+    if not p.available:
+        st.write(
+            "No ride power in intervals.icu for the last 12 months. Rides without a "
+            "power meter have none, and rides synced from Strava are not available "
+            "through the intervals.icu API."
+        )
+        return
+    off = {"delta_color": "off", "delta_arrow": "off"}
+    cp = p.recent_cp
+    c = st.columns(4)
+    cp_delta = _pct_text(p.cp_change_pct, " vs 6 wks before")
+    if cp is not None and cp.cp_wkg is not None:
+        cp_delta = f"{cp.cp_wkg:.2f} W/kg" + (f" · {cp_delta}" if cp_delta else "")
+    c[0].metric("Critical power", _fmt(cp and cp.cp, "{:.0f} W"), cp_delta, **off)
+    c[1].metric(
+        "W′",
+        _fmt(cp and cp.w_prime and cp.w_prime / 1000, "{:.1f} kJ"),
+        _pct_text(p.w_prime_change_pct, " vs 6 wks before"),
+        **off,
+    )
+    rows = {r.secs: r for r in p.rows()}
+    for col, secs, label in ((c[2], 300, "Best 5 min"), (c[3], 1200, "Best 20 min")):
+        r = rows[secs]
+        if r.recent is None:
+            col.metric(label, "–")
+            continue
+        wkg = None if r.recent.wkg is None else f"{r.recent.wkg:.2f} W/kg"
+        season = None if r.of_season_pct is None else f"{r.of_season_pct:.0f}% of 12-mo best"
+        col.metric(
+            label,
+            f"{r.recent.watts:.0f} W",
+            " · ".join(x for x in (wkg, season) if x) or None,
+            **off,
+        )
+    if p.stale(as_of):
+        st.caption(f"Power data as of {p.fetched:%-d %b}: the last power sync did not run.")
+
+
+def power_chart(p: PowerProfile) -> alt.LayerChart:
+    rows = [
+        {
+            "period": PERIOD_LABEL[c.period],
+            "secs": pt.secs,
+            "watts": pt.watts,
+            "wkg": pt.wkg,
+        }
+        for c in p.curves.values()
+        for pt in c.points.values()
+        if pt.secs <= 7200
+    ]
+    df = pd.DataFrame(rows)
+    ticks = [s for s, _ in DURATIONS] + [7200]
+    labels = {s: lab for s, lab in DURATIONS} | {7200: "2 h"}
+    expr = " : ".join(f"datum.value == {s} ? '{labels[s]}'" for s in ticks) + " : ''"
+    domain = list(PERIOD_LABEL.values())
+    return (
+        alt.Chart(df, title="Best power by duration")
+        .mark_line(strokeWidth=2.5, interpolate="monotone")
+        .encode(
+            x=alt.X(
+                "secs:Q",
+                title=None,
+                scale=alt.Scale(type="log", domain=[1, 7200]),
+                axis=alt.Axis(values=ticks, labelExpr=expr, grid=False),
+            ),
+            y=alt.Y("watts:Q", title="W", scale=alt.Scale(zero=False)),
+            color=alt.Color(
+                "period:N",
+                scale=alt.Scale(domain=domain, range=[SERIES, FATIGUE, NEUTRAL]),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            strokeDash=alt.StrokeDash(
+                "period:N",
+                scale=alt.Scale(domain=domain, range=[[1, 0], [1, 0], [5, 4]]),
+                legend=None,
+            ),
+            tooltip=[
+                "period:N",
+                alt.Tooltip("secs:Q", title="Seconds"),
+                alt.Tooltip("watts:Q", title="W", format=".0f"),
+                alt.Tooltip("wkg:Q", title="W/kg", format=".2f"),
+            ],
+        )
+        .properties(height=300)
+    )
+
+
+def power_table(p: PowerProfile) -> None:
+    def w(pt) -> str:
+        return "–" if pt is None else f"{pt.watts:.0f}"
+
+    out = [
+        {
+            "Duration": r.label,
+            "Last 6 weeks (W)": w(r.recent),
+            "W/kg": "–" if r.recent is None or r.recent.wkg is None else f"{r.recent.wkg:.2f}",
+            "6 weeks before (W)": w(r.previous),
+            "Change": _pct_text(r.change_pct) or "–",
+            "12-month best (W)": w(r.season),
+            "% of best": "–" if r.of_season_pct is None else f"{r.of_season_pct:.0f}%",
+        }
+        for r in p.rows()
+    ]
+    st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
+
+
+def cp_trend_chart(p: PowerProfile) -> alt.Chart:
+    df = pd.DataFrame([{"date": m.as_of, "cp": m.cp} for m in p.cp_history if m.cp])
+    df["date"] = pd.to_datetime(df["date"])
+    return (
+        alt.Chart(df, title="Critical power, rolling 6 weeks")
+        .mark_line(color=SERIES, strokeWidth=2.5, point=True)
+        .encode(
+            x=alt.X("date:T", title=None, axis=alt.Axis(format="%-d %b", grid=False)),
+            y=alt.Y("cp:Q", title="W", scale=alt.Scale(zero=False)),
+            tooltip=[alt.Tooltip("date:T", format="%a %-d %b"), alt.Tooltip("cp:Q", title="CP")],
+        )
+        .properties(height=200)
+    )
 
 
 def status_card(data: DashboardData) -> None:
@@ -350,6 +485,14 @@ def _coach_cell(r: TeamRow) -> str:
     return text
 
 
+def _cp_cell(p: PowerProfile | None) -> str:
+    cp = p.recent_cp if p is not None else None
+    if cp is None or not cp.cp:
+        return "–"
+    change = _pct_text(p.cp_change_pct)
+    return f"{cp.cp} W" + (f" ({change})" if change else "")
+
+
 HEALTH_ICON = {"SICK": "🤒", "INJURED": "🩹"}
 
 
@@ -384,6 +527,7 @@ def team_table(rows: list[TeamRow], as_of: date) -> None:
                 "Fatigue": _fmt(ls.fatigue),
                 "Form": "–" if ls.form_pct is None else f"{ls.form_pct:+.0f}% {ls.zone}",
                 "Last 7 days": f"{ls.hours_7d:.1f} h · {ls.load_7d:.0f}" if ls.available else "–",
+                "CP": _cp_cell(r.power),
                 "Feel · notes": feel,
                 "Carbs yday": _carbs_yday(r.energy),
             }
@@ -446,6 +590,7 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         "Athletes to look at first are on top. Coach: your weekly rating (notes "
         "on the athlete page); last week's shows until you rate the new week. "
         "Form is (fitness − fatigue) as % of fitness. Last 7 days: hours · load. "
+        "CP: critical power over the last 6 weeks (change vs the 6 weeks before). "
         "Rough: sessions felt poor or weak, or "
         "RPE 9–10, out of sessions with feel entered; 💬 comments. 🤒 sick, 🩹 injured. "
         "Load, health, comments and nutrition are context; they do not change the "
@@ -700,6 +845,20 @@ def athlete_page(data: DashboardData, args: argparse.Namespace) -> None:
         if data.load.available:
             st.altair_chart(load_chart(data.load), width="stretch")
             st.caption("Lines: fitness (42-day) and fatigue (7-day) load. Bars: daily load.")
+
+    if data.power is not None:
+        st.divider()
+        power_tiles(data.power, data.as_of)
+        if data.power.available:
+            st.altair_chart(power_chart(data.power), width="stretch")
+            power_table(data.power)
+            st.caption(
+                "Rides only. Critical power and W′ come from intervals.icu's 2-parameter "
+                "model on each period's best efforts. A drop in short-duration power "
+                "often means a lack of hard efforts, not lost fitness."
+            )
+            if sum(1 for m in data.power.cp_history if m.cp) >= 7:
+                st.altair_chart(cp_trend_chart(data.power), width="stretch")
 
     if data.energy is not None:
         st.divider()

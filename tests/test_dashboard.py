@@ -128,3 +128,22 @@ def test_coach_rating_save_and_clear(monkeypatch, repo):
     assert any("Rating cleared" in s.value for s in at.success)
     history = next(df.value for df in at.dataframe if "Week of" in df.value.columns)
     assert history["Coach"].iloc[0] == "–"
+
+
+def test_power_profile_on_dashboard(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception, at.exception
+    table = at.dataframe[0].value
+    names = [a.split(" 🩹")[0].split(" 🤒")[0] for a in table["Athlete"]]
+    cp = dict(zip(names, table["CP"], strict=True))
+    assert cp["Rider B"] == "268 W (-5%)"
+    assert cp["Rider C"] == "–" and cp["Me"] == "–"
+    at.selectbox[0].set_value("Rider B").run()
+    assert not at.exception, at.exception
+    assert any("Power profile" in h.value for h in at.subheader)
+    assert any(m.label == "Critical power" and m.value == "268 W" for m in at.metric)
+    profile = next(df.value for df in at.dataframe if "Duration" in df.value.columns)
+    assert list(profile["Duration"])[:2] == ["5 s", "15 s"]
+    at.selectbox[0].set_value("Rider C").run()
+    assert not at.exception, at.exception
+    assert any("No ride power" in m.value for m in at.markdown)

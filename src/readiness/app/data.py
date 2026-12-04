@@ -19,6 +19,7 @@ from readiness.model.monitor import (
     health_cases,
     session_feels,
 )
+from readiness.model.power import PowerProfile, power_profile
 from readiness.model.rating import CoachRating, latest, ratings, week_start
 from readiness.model.rules import Level, Readiness, Status, evaluate
 from readiness.sources import registry
@@ -71,6 +72,7 @@ class DashboardData:
     health: list[HealthCase] = field(default_factory=list)
     energy: EnergySummary | None = None
     weeks: list[WeekView] = field(default_factory=list)  # oldest first, this week last
+    power: PowerProfile | None = None
 
     @property
     def this_week(self) -> WeekView | None:
@@ -150,6 +152,7 @@ def load(db: Database, athlete: Athlete, rules: Rules, as_of: date) -> Dashboard
         feels=session_feels(db, athlete.id, as_of - timedelta(days=FEED_DAYS - 1), as_of),
         health=health_cases(db, athlete.id, as_of),
         energy=energy(db, athlete.id, as_of, n_days=TREND_DAYS),
+        power=power_profile(db, athlete.id, as_of) if athlete.intervals_id() else None,
     )
 
 
@@ -184,6 +187,7 @@ class TeamRow:
     feel_sessions_7d: int = 0
     energy: EnergySummary | None = None
     rating: CoachRating | None = None  # this week's, or else last week's
+    power: PowerProfile | None = None
 
     @property
     def rating_is_current(self) -> bool:
@@ -243,6 +247,7 @@ def load_team(db: Database, athletes: list[Athlete], rules: Rules, as_of: date) 
                 feel_sessions_7d=len(feels),
                 energy=energy(db, a.id, as_of, n_days=RECENT_DAYS + 1),
                 rating=latest(db, a.id, as_of),
+                power=power_profile(db, a.id, as_of),
             )
         )
     rows.sort(key=lambda r: (STATUS_ORDER.index(r.today.status), r.athlete.display_name))

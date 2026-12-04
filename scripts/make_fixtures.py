@@ -566,6 +566,83 @@ def make_intervals(rng: random.Random) -> None:
     (out / "profiles.json").write_text(json.dumps(profiles, indent=1) + "\n")
 
 
+POWER_AS_OF = date(2026, 11, 29)  # the dashboard's fixture day
+POWER_SECS = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 420, 600, 900]
+POWER_SECS += [1200, 1800, 2700, 3600, 5400, 7200]
+POWER_RIDERS = {  # id: (weight kg, {period: (CP W, W' J, Pmax W)}); Rider C has no power meter
+    "i900001": (
+        70.0,
+        {
+            "recent": (296, 19000, 1050),
+            "previous": (288, 19500, 1040),
+            "season": (300, 20000, 1100),
+        },
+    ),
+    "i900002": (
+        64.0,
+        {"recent": (268, 16500, 960), "previous": (282, 17500, 990), "season": (290, 18000, 1000)},
+    ),
+}
+
+
+def _morton(t: int, cp: float, wp: float, pmax: float) -> float:
+    return cp + wp / (t + wp / (pmax - cp))
+
+
+def make_power(rng: random.Random) -> None:
+    """Synthetic /power-curves responses for the three periods ending POWER_AS_OF."""
+    w = timedelta(days=42)
+    periods = {
+        "recent": (POWER_AS_OF - w + timedelta(days=1), POWER_AS_OF),
+        "previous": (POWER_AS_OF - 2 * w + timedelta(days=1), POWER_AS_OF - w),
+        "season": (POWER_AS_OF - timedelta(days=364), POWER_AS_OF),
+    }
+    out = ROOT / "intervals"
+    for aid, _name, _first, _kind in ICU_ATHLETES:
+        rider = POWER_RIDERS.get(aid)
+        curves = []
+        if rider is not None:
+            weight, params = rider
+            values = {}
+            for period in ("recent", "previous", "season"):
+                vals, low = [], float("inf")
+                for t in POWER_SECS:
+                    low = min(low, _morton(t, *params[period]) * rng.uniform(0.99, 1.01))
+                    vals.append(low)
+                values[period] = vals
+            # the season includes both 6-week periods, so it is never below them
+            values["season"] = [max(v) for v in zip(*values.values(), strict=True)]
+            for period, (lo, hi) in periods.items():
+                cp, wp, pmax = params[period]
+                watts = [round(v) for v in values[period]]
+                curves.append(
+                    {
+                        "id": f"r.{lo}.{hi}",
+                        "label": f"{lo:%d-%b} {hi:%d-%b-%Y}",
+                        "start_date_local": f"{lo}",
+                        "end_date_local": f"{hi}T23:59:59",
+                        "weight": weight,
+                        "secs": POWER_SECS,
+                        "values": watts,
+                        "watts": watts,
+                        "watts_per_kg": [round(x / weight, 2) for x in watts],
+                        "activity_id": [f"a{rng.randint(70000, 79999)}" for _ in watts],
+                        "powerModels": [
+                            {"type": "MS_2P", "criticalPower": cp, "wPrime": wp, "ftp": cp},
+                            {
+                                "type": "MORTON_3P",
+                                "criticalPower": cp - 3,
+                                "wPrime": wp + 800,
+                                "pMax": pmax,
+                                "ftp": cp - 3,
+                            },
+                        ],
+                    }
+                )
+        body = {"list": curves, "activities": {}}
+        (out / f"power_{aid}.json").write_text(json.dumps(body, indent=1) + "\n")
+
+
 def main(out: Path | None = None) -> None:
     global ROOT
     if out is not None:
@@ -580,6 +657,7 @@ def main(out: Path | None = None) -> None:
     make_trainingpeaks(random.Random(SEED + 1))
     make_nutrition(random.Random(SEED + 2))
     make_intervals(random.Random(SEED + 4))
+    make_power(random.Random(SEED + 6))
     print(f"fixtures written to {ROOT}")
 
 

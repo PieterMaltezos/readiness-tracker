@@ -9,7 +9,7 @@ import re
 import httpx
 
 OWN_ID = "i999"
-_PATH = re.compile(r"^/api/v1/athlete/(i\d+)(?:/([a-z-]+)(?:/(\d+))?)?$")
+_PATH = re.compile(r"^/api/v1/athlete/(i\d+)(?:/([a-z-]+(?:\.json)?)(?:/(\d+))?)?$")
 _MESSAGES = re.compile(r"^/api/v1/activity/([^/]+)/messages$")
 
 
@@ -21,6 +21,7 @@ class FakeIntervals:
         self.wellness: dict[str, list[dict]] = {}
         self.activities: dict[str, list[dict]] = {}
         self.messages: dict[str, list[dict]] = {}  # by activity id
+        self.power: dict[str, list[dict]] = {}  # by athlete: curves, each with its "id"
         self.profiles: dict[str, dict] = {OWN_ID: {"id": OWN_ID, "name": "Coach"}}
         self.next_id = 1000
         self.calls: list[tuple[str, str]] = []
@@ -74,6 +75,10 @@ class FakeIntervals:
                 if self._in_range(a["start_date_local"], params)
             ]
             return httpx.Response(200, json=rows)
+        if what == "power-curves.json" and get:
+            wanted = params.get("curves", "1y").split(",")
+            rows = [c for c in self.power.get(aid, []) if c["id"] in wanted]
+            return httpx.Response(200, json={"list": rows, "activities": {}})
         if what != "events":
             return httpx.Response(404)
         cal = self.calendars.setdefault(aid, {})

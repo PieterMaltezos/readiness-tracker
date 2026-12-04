@@ -13,6 +13,13 @@ and a live read-only check on 2026-12-03:
 - GET /api/v1/athlete/{id}/events?oldest=&newest=&category=WORKOUT,RACE_A,...
       name, description, type (sport), moving_time (s), icu_training_load,
       icu_intensity (% of threshold), start_date_local
+- GET /api/v1/athlete/{id}/power-curves.json?type=Ride&curves=r.<from>.<to>,...
+      (checked 2026-12-04) {"list": [curve], "activities": {...}}. A curve's id is
+      the requested string; secs, watts (same as values) and watts_per_kg are
+      parallel lists; activity_id per point; weight; powerModels: MS_2P,
+      MORTON_3P, FFT_CURVES, ECP with criticalPower, wPrime (J), pMax, ftp. The
+      date range includes its end date. An athlete without ride power gets an
+      empty list. Rides synced from Strava are not available through the API.
 
 intervals.icu has no personal sleep need, so sleep is compared with the athlete's
 sleep_need_hours from athletes.yaml.
@@ -62,6 +69,10 @@ ACTIVITY_STATE = f"activities.v{FIELDS_VERSION}"
 PLAN_CATEGORIES = "WORKOUT,RACE_A,RACE_B,RACE_C"
 PLAN_BACK_DAYS = 5
 PLAN_AHEAD_DAYS = 14
+POWER_SPORT = "Ride"
+POWER_WINDOW_DAYS = 42
+POWER_SEASON_DAYS = 365
+POWER_STATE = "power"
 HARD_IF = 90  # icu_intensity, % of threshold, when nothing else tells
 MODERATE_IF = 80
 
@@ -223,6 +234,72 @@ def parse_health(athlete_id: str, ev: dict) -> dict:
     }
 
 
+def power_periods(as_of: date) -> dict[str, tuple[date, date]]:
+    """recent: the last 42 days; previous: the 42 days before; season: 365 days."""
+    w = timedelta(days=POWER_WINDOW_DAYS)
+    return {
+        "recent": (as_of - w + timedelta(days=1), as_of),
+        "previous": (as_of - 2 * w + timedelta(days=1), as_of - w),
+        "season": (as_of - timedelta(days=POWER_SEASON_DAYS - 1), as_of),
+    }
+
+
+def curve_id(lo: date, hi: date) -> str:
+    return f"r.{lo.isoformat()}.{hi.isoformat()}"
+
+
+def parse_power_curve(
+    athlete_id: str, period: str, lo: date, hi: date, as_of: date, c: dict
+) -> tuple[list[dict], list[dict]]:
+    """Curve points and model rows. Points without positive power are dropped."""
+    secs = c.get("secs") or []
+    watts = c.get("watts") or c.get("values") or []
+    wkg = c.get("watts_per_kg") or []
+    acts = c.get("activity_id") or []
+    points = {}
+    for i, s in enumerate(secs):
+        w = watts[i] if i < len(watts) else None
+        if not isinstance(s, int) or s <= 0 or not isinstance(w, int | float) or w <= 0:
+            continue
+        k = wkg[i] if i < len(wkg) and isinstance(wkg[i], int | float) and wkg[i] > 0 else None
+        points[s] = {
+            "athlete_id": athlete_id,
+            "period": period,
+            "secs": s,
+            "as_of": as_of,
+            "start_date": lo,
+            "end_date": hi,
+            "watts": float(w),
+            "wkg": None if k is None else float(k),
+            "activity_id": None if i >= len(acts) or acts[i] is None else str(acts[i]),
+        }
+    weight = c.get("weight")
+    weight = float(weight) if isinstance(weight, int | float) and weight > 0 else None
+    models = []
+    for m in c.get("powerModels") or []:
+        if not m.get("type"):
+            continue
+
+        def pos(key: str, m=m) -> int | None:
+            v = m.get(key)
+            return round(v) if isinstance(v, int | float) and v > 0 else None
+
+        models.append(
+            {
+                "athlete_id": athlete_id,
+                "as_of": as_of,
+                "period": period,
+                "model": m["type"],
+                "cp": pos("criticalPower"),
+                "w_prime": pos("wPrime"),
+                "p_max": pos("pMax"),
+                "ftp": pos("ftp"),
+                "weight_kg": weight,
+            }
+        )
+    return list(points.values()), models
+
+
 def _intensity(ev: dict, title: str, description: str, minutes: float | None) -> Intensity:
     if str(ev.get("category", "")).startswith("RACE"):
         return Intensity.HARD
@@ -367,6 +444,41 @@ class IntervalsIngest:
         rows = [parse_health(self.athlete_id, e) for e in evs if e.get("start_date_local")]
         self.db.upsert("intervals_health", rows)
         return len(rows)
+
+    def sync_power(self) -> int:
+        """Ride power curves and CP models for three periods ending today. Replaces
+        the stored curves; the models are kept per day for a CP trend."""
+        as_of = self._today()
+        periods = power_periods(as_of)
+        ids = {curve_id(lo, hi): name for name, (lo, hi) in periods.items()}
+        body = self.api.get(
+            f"/athlete/{self.intervals_id}/power-curves.json",
+            "read power curves",
+            type=POWER_SPORT,
+            curves=",".join(ids),
+        )
+        curves = (body.get("list") or []) if isinstance(body, dict) else []
+        self.db.append_raw(self.athlete_id, SOURCE, "power-curves", curves)
+        points, models = [], []
+        for c in curves:
+            period = ids.get(c.get("id"))
+            if period is None:
+                continue
+            lo, hi = periods[period]
+            p, m = parse_power_curve(self.athlete_id, period, lo, hi, as_of, c)
+            points += p
+            models += m
+        self.db.con.execute(
+            "DELETE FROM intervals_power_curve WHERE athlete_id = ?", [self.athlete_id]
+        )
+        self.db.con.execute(
+            "DELETE FROM intervals_power_model WHERE athlete_id = ? AND as_of = ?",
+            [self.athlete_id, as_of],
+        )
+        self.db.upsert("intervals_power_curve", points)
+        self.db.upsert("intervals_power_model", models)
+        self.db.set_sync_state(self.athlete_id, SOURCE, POWER_STATE, self.now())
+        return len(points)
 
     def sync_plan(self) -> SyncResult:
         """Planned workouts and races from 5 days back to 14 ahead. The API answer is
