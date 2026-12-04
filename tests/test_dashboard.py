@@ -167,3 +167,10 @@ def test_season_on_dashboard(monkeypatch, repo):
     at.selectbox[0].set_value("Rider B").run()
     races = next(df.value for df in at.dataframe if "Readiness" in df.value.columns)
     assert "⚪ not planned yet" in list(races["Readiness"])
+
+
+def test_team_page_offers_the_weekly_report(monkeypatch, repo):
+    at = _app(monkeypatch, repo).run()
+    assert not at.exception, at.exception
+    labels = [b.proto.label for b in at.get("download_button")]
+    assert labels == ["Weekly report, 16 Nov to 22 Nov"]  # Sunday 29 Nov: week not over

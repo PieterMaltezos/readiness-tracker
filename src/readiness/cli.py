@@ -317,6 +317,19 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 )
                 print(f"{athlete.id}: {run.status} ({note}, waited {run.waited_min:.0f} min)")
                 failures += [f"{athlete.id}: {e}" for e in run.errors]
+            if not args.athlete:
+                from readiness.report import ensure_weekly_report
+
+                try:
+                    path = ensure_weekly_report(
+                        db, athletes, rules, settings.data_dir, datetime.now(UTC)
+                    )
+                    if path is not None:
+                        log.info("weekly report written to %s", path)
+                        print(f"weekly report: {path}")
+                except Exception as exc:
+                    log.exception("weekly report failed")
+                    failures.append(f"weekly report: {exc}")
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
         log.exception("morning job crashed")
@@ -327,6 +340,37 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
         alert_failure(settings.data_dir, failures)
         return 1
     clear_failure(settings.data_dir)
+    return 0
+
+
+def cmd_report(settings: Settings, args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from readiness.config import load_rules
+    from readiness.report import last_full_week, write_report
+
+    athletes = load_athletes(settings.athletes_file).athletes
+    if args.athlete:
+        athletes = [a for a in athletes if a.id == args.athlete]
+        if not athletes:
+            print(f"unknown athlete {args.athlete}", file=sys.stderr)
+            return 2
+    tz = athletes[0].tz
+    start = date.fromisoformat(args.week) if args.week else last_full_week(datetime.now(tz).date())
+    path = settings.data_dir / "readiness.duckdb"
+    if not path.exists():
+        print(f"No database at {path}. Run `readiness morning` first.", file=sys.stderr)
+        return 1
+    with Database(path) as db:
+        out = write_report(
+            db,
+            athletes,
+            load_rules(settings.rules_file),
+            start,
+            settings.data_dir,
+            datetime.now(tz),
+        )
+    print(out)
     return 0
 
 
@@ -404,6 +448,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--athlete", help="only this athlete (default: all)")
     p.add_argument("--no-wait", action="store_true", help="do not wait for recovery scoring")
     p.set_defaults(func=cmd_morning)
+
+    p = sub.add_parser("report", help="write the weekly coach report (HTML) to data/reports/")
+    p.add_argument("--week", help="any day of the week to report (default: last full week)")
+    p.add_argument("--athlete", help="only this athlete (default: all)")
+    p.set_defaults(func=cmd_report)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
     p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")

@@ -108,7 +108,7 @@ Athletes come in two ways:
 | 9 | Weekly coach rating (red, amber, green) | done |
 | 10 | Power profile (CP, W′, power-duration) | done, verified on real data |
 | 11 | Season calendar with race readiness | done, verified on real data |
-| 12 | Weekly coach report | next |
+| 12 | Weekly coach report | done, verified on real data |
 
 ## Setup
 
@@ -254,14 +254,29 @@ computer only, never on a public port. To reach it from another device, use
 Tailscale or an SSH tunnel. `readiness status --athlete <id>` prints one
 athlete's status in the terminal.
 
+### The weekly report
+
+```bash
+uv run readiness report                    # the last full week (Monday to Sunday)
+uv run readiness report --week 2026-11-23  # any day of another week
+```
+
+One HTML file per week in `data/reports/`, to print or forward: a team overview,
+then a page per athlete with the daily statuses, your rating and note, a "worth
+a look" list (talk-to-coach days, sick or injured, load far from the 4-week
+average, form in high risk, rough sessions, a race that is not on track, a CP
+drop), hours, load, fitness change, comments, nutrition logging, CP and what is
+ahead. The morning job writes it on its first run of each week, and the team
+page has a download button for the last full week. It is not sent anywhere.
+
 ## Configuration
 
 | File | Holds | Committed |
 |---|---|---|
 | `.env` | client ID and secret, API key, feed URLs, paths | no |
 | `config/athletes.yaml` | athletes, timezone, which sources each one has | no |
-| `config/rules.yaml` | status thresholds and `rule_version` | yes |
-| `data/` | database and per-athlete OAuth tokens (mode 0600) | no |
+| `config/rules.yaml` | status thresholds, `rule_version`, race-day form targets | yes |
+| `data/` | database, weekly reports, per-athlete OAuth tokens (mode 0600) | no |
 
 Secrets per athlete use `READINESS_ATHLETE_<ID>__<NAME>`, for example
 `READINESS_ATHLETE_ME__TP_ICS_URL`.

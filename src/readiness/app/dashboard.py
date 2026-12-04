@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
@@ -858,6 +858,49 @@ def team_page(rows: list[TeamRow], as_of: date) -> None:
         )
 
 
+def _report_maker(
+    args: argparse.Namespace, athletes: list[Athlete], rules: Rules, start: date
+) -> Callable[[], bytes]:
+    """Built on click, on its own thread, with its own read-only connection."""
+
+    def make() -> bytes:
+        from readiness.report import build_report
+
+        now = datetime.now(athletes[0].tz if athletes else UTC)
+        if args.fixtures:
+            return build_report(_fixture_db(), athletes, rules, start, now).encode()
+        try:
+            db = Database(Settings().data_dir / "readiness.duckdb", read_only=True)
+        except duckdb.Error:
+            return b"<p>The morning job is updating the data. Try again in a minute.</p>"
+        try:
+            return build_report(db, athletes, rules, start, now).encode()
+        finally:
+            db.close()
+
+    return make
+
+
+def report_button(
+    args: argparse.Namespace, athletes: list[Athlete], rules: Rules, as_of: date
+) -> None:
+    from readiness.report import last_full_week
+
+    start = last_full_week(as_of)
+    st.divider()
+    st.download_button(
+        f"Weekly report, {start:%-d %b} to {start + timedelta(days=6):%-d %b}",
+        data=_report_maker(args, athletes, rules, start),
+        file_name=f"week-{start:%Y-%m-%d}.html",
+        mime="text/html",
+        icon=":material/description:",
+    )
+    st.caption(
+        "One page per athlete for the last full week, to print or forward. The morning "
+        "job also saves it every Monday in data/reports/."
+    )
+
+
 # --- page ---------------------------------------------------------------------------------
 
 
@@ -1214,6 +1257,7 @@ def _page(
     if choice == TEAM:
         st.query_params.pop("athlete", None)
         team_page(load_team(db, athletes, rules, as_of), as_of)
+        report_button(args, athletes, rules, as_of)
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id
