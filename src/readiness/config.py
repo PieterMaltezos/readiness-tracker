@@ -6,9 +6,11 @@ Secrets come from the environment (or a local .env); config files hold no secret
 from __future__ import annotations
 
 import os
+import re
 from datetime import time
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -43,6 +45,17 @@ class Settings(BaseSettings):
     # commercial plan, its key goes here (the customer- servers are used then).
     open_meteo_api_key: SecretStr | None = None
 
+    # Push to your phone through ntfy (https://ntfy.sh) after the morning job. The
+    # topic works like a password on the public server: anyone who knows it can read
+    # the messages, so pick a long random one. Unset: no push.
+    ntfy_topic: SecretStr | None = None
+    ntfy_server: str = Field(default="https://ntfy.sh", pattern=r"^https?://[^\s/]+/?$")
+    ntfy_token: SecretStr | None = None  # access token, for a protected topic
+    # summary: counts per status only. names: also each athlete's name and status.
+    ntfy_detail: Literal["summary", "names"] = "summary"
+    # Opened when the notification is tapped, e.g. your Tailscale address.
+    dashboard_url: str | None = Field(default=None, pattern=r"^https?://\S+$")
+
     # Morning job: re-check every poll minutes until today's recovery is scored,
     # for at most wait minutes, then publish whatever is known.
     morning_poll_minutes: int = Field(default=10, ge=1, le=60)
@@ -52,6 +65,14 @@ class Settings(BaseSettings):
     @classmethod
     def _valid_tz(cls, v: str) -> str:
         return _check_tz(v)
+
+    @field_validator("ntfy_topic")
+    @classmethod
+    def _valid_topic(cls, v: SecretStr | None) -> SecretStr | None:
+        # ntfy: letters, digits, - and _, up to 64 characters
+        if v is not None and not re.fullmatch(r"[-_A-Za-z0-9]{1,64}", v.get_secret_value()):
+            raise ValueError("ntfy topic: letters, digits, - and _ only, at most 64 characters")
+        return v
 
 
 class RecoverySourceKind(StrEnum):

@@ -299,6 +299,7 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 raise JobError(f"unknown athlete {args.athlete}")
         rules = load_rules(settings.rules_file)
         failures: list[str] = []
+        results: list[tuple[str, str | None]] = []
         with (
             single_instance(logs / "morning.lock"),
             httpx.Client(timeout=30) as http,
@@ -315,6 +316,7 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 )
                 print(f"{athlete.id}: {run.status} ({note}, waited {run.waited_min:.0f} min)")
                 failures += [f"{athlete.id}: {e}" for e in run.errors]
+                results.append((athlete.display_name, run.status))
             if not args.athlete:
                 from readiness.report import ensure_weekly_report
 
@@ -350,9 +352,13 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
                 log.info("weather: %d places, %d hours", wout.places, wout.hours)
                 failures += [f"weather: {e}" for e in wout.errors]
                 failures += [f"weather: place not found: {p}" for p in wout.not_found]
+        crashed = False
     except Exception as exc:  # anything unexpected still raises an alert
         failures = [f"job: {exc}"]
+        crashed = True
         log.exception("morning job crashed")
+    if not args.athlete:  # one push per full run, not for single-athlete runs
+        failures += _push_morning(settings, results if not crashed else None, len(failures))
     if failures:
         for f in failures:
             log.error(f)
@@ -360,6 +366,73 @@ def cmd_morning(settings: Settings, args: argparse.Namespace) -> int:
         alert_failure(settings.data_dir, failures)
         return 1
     clear_failure(settings.data_dir)
+    return 0
+
+
+def _push_morning(
+    settings: Settings, results: list[tuple[str, str | None]] | None, failed: int
+) -> list[str]:
+    """Push the result to the phone (ntfy), if set up. Returns a failure line, or []."""
+    from readiness.notify import ntfy
+
+    if not ntfy.configured(settings):
+        return []
+    msg = (
+        ntfy.failure_message(failed)
+        if results is None
+        else ntfy.morning_message(results, failed, settings.ntfy_detail)
+    )
+    try:
+        with httpx.Client() as http:
+            ntfy.publish(http, settings, msg)
+    except ntfy.NtfyError as exc:
+        logging.getLogger("readiness.morning").error("push failed: %s", exc)
+        return [str(exc)]
+    return []
+
+
+def cmd_phone(settings: Settings, args: argparse.Namespace) -> int:
+    """Serve the dashboard to devices in your tailnet (tailscale serve), never publicly."""
+    from readiness import phone
+
+    try:
+        cli = phone.find_cli()
+        if args.off:
+            phone.stop(cli)
+            print("The dashboard is no longer served to your tailnet.")
+            return 0
+        name = phone.tailnet_name(cli)
+        phone.serve(cli, args.port)
+    except phone.PhoneError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    url = phone.phone_url(name)
+    print(f"\nOn your phone (Tailscale on, same account), open:\n\n  {url}\n")
+    print("Then Share → Add to Home Screen (iPhone) or ⋮ → Add to Home screen (Android).")
+    print(f"For the push to open it too, set READINESS_DASHBOARD_URL={url} in .env.")
+    if not phone.dashboard_listening(args.port):
+        print(
+            f"\nNothing answers on port {args.port} yet: start `readiness dashboard` "
+            "and keep it running (and this computer awake) to use it from your phone."
+        )
+    return 0
+
+
+def cmd_ntfy_test(settings: Settings, args: argparse.Namespace) -> int:
+    """Send a test push, so the phone can subscribe and check it arrives."""
+    from readiness.notify import ntfy
+
+    if not ntfy.configured(settings):
+        print("Set READINESS_NTFY_TOPIC in .env first (see README, Phone).", file=sys.stderr)
+        return 1
+    msg = ntfy.Message("Readiness: test", "If you can read this, the morning push works.")
+    try:
+        with httpx.Client() as http:
+            ntfy.publish(http, settings, msg)
+    except ntfy.NtfyError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    print(f"Sent a test message through {settings.ntfy_server}.")
     return 0
 
 
@@ -590,6 +663,14 @@ def main(argv: list[str] | None = None) -> int:
         "--max-rides", type=int, default=250, help="power streams to read per athlete (250)"
     )
     p.set_defaults(func=cmd_fatigue)
+
+    p = sub.add_parser("ntfy-test", help="send a test push to your phone through ntfy")
+    p.set_defaults(func=cmd_ntfy_test)
+
+    p = sub.add_parser("phone", help="open the dashboard to your phone over Tailscale")
+    p.add_argument("--port", type=int, default=8501, help="dashboard port (default 8501)")
+    p.add_argument("--off", action="store_true", help="stop serving it to the tailnet")
+    p.set_defaults(func=cmd_phone)
 
     p = sub.add_parser("schedule", help="run the morning job daily on this computer")
     p.add_argument("--time", default="07:00", help="local time, HH:MM (default 07:00)")

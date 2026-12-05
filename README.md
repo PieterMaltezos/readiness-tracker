@@ -24,7 +24,8 @@ example by reading carbohydrate entries from intervals.icu wellness data.
 
 The tool **advises only**. It never changes planned workouts. Its only possible
 write to an outside service is an optional daily note in the intervals.icu
-calendar (`notifier: intervals_note`); by default nothing is written.
+calendar (`notifier: intervals_note`); by default nothing is written. The
+optional morning push to your phone (ntfy) only sends you a message.
 
 Athletes come in two ways:
 
@@ -143,6 +144,7 @@ Athletes come in two ways:
 | 13 | Fresh vs fatigued power (durability) | done, verified on real data |
 | 14 | Weather (Open-Meteo) for sessions and races | done; Open-Meteo checked live from the cloud only for places and air quality (the forecast's daily limit was used up on the shared IP) |
 | 15 | Equipment for conditions, incident log, tyre pressure for today's session | done |
+| 16 | On your phone: phone layout, `readiness phone` (Tailscale Serve), morning push (ntfy) | done; Tailscale and ntfy not tried from the cloud (tests use fakes) |
 
 ## Setup
 
@@ -284,9 +286,62 @@ days. `--athlete me` opens on one athlete; `--date 2026-11-28` shows another day
 The dashboard reads; the morning job fetches the data. Its only write is your
 weekly rating, to the local database; if the morning job is running at that
 moment, it asks you to try again in a minute. It listens on this
-computer only, never on a public port. To reach it from another device, use
-Tailscale or an SSH tunnel. `readiness status --athlete <id>` prints one
+computer only, never on a public port. To reach it from your phone, see
+[On your phone](#on-your-phone). `readiness status --athlete <id>` prints one
 athlete's status in the terminal.
+
+### On your phone
+
+The dashboard on your phone's home screen, plus a push after the morning job.
+It stays private: only devices signed in to your own Tailscale network reach it.
+
+1. Install Tailscale on the computer that runs the dashboard and on your phone,
+   and sign in to the same account on both.
+2. Start the dashboard (`uv run readiness dashboard`) and keep it running.
+3. Run `uv run readiness phone`. It runs
+   `tailscale serve --bg --https=443 http://127.0.0.1:8501`: HTTPS on the
+   computer's tailnet name, proxied to the local dashboard. The first time,
+   Tailscale may open a page asking to enable HTTPS certificates for your
+   tailnet. It then prints the address, like
+   `https://your-mac.tailXXXX.ts.net/?view=phone`. `--bg` keeps it on after a
+   reboot; `uv run readiness phone --off` turns it off. This is Tailscale Serve,
+   never Funnel, so nothing is public.
+4. Open that address on your phone and add it to the home screen (iPhone:
+   Share → Add to Home Screen; Android: ⋮ → Add to Home screen).
+
+`?view=phone` opens the phone layout: on the team page one card per athlete
+(status, why, today's session, weather) with an Open button. On an athlete's
+page: status and reasons, today's plan with weather and tyre pressure, health,
+what the athlete says, and the next 7 days. The **Phone layout** switch at the
+bottom of each page turns it on or off; off shows the full page with charts.
+
+Limits, honestly: it is a web page, not an app from a store. Streamlit sets no
+home-screen icon, so iPhone uses a screenshot of the page and Android the small
+🌅 icon. The phone only reaches the dashboard while the computer is on and
+awake, with the dashboard running; for mornings when your laptop is closed, the
+dashboard and the morning job belong on an always-on computer (a Mac mini, a
+small home server).
+
+**Morning push (ntfy).** Install the ntfy app (iOS or Android) and subscribe to
+a topic with a long random name. On the public server ntfy.sh there is no
+sign-up: the topic name *is* the password, so treat it as a secret. Then in `.env`:
+
+```bash
+READINESS_NTFY_TOPIC=readiness-<long random part>
+READINESS_DASHBOARD_URL=https://your-mac.tailXXXX.ts.net/?view=phone
+```
+
+`uv run readiness ntfy-test` sends a test message. After each full morning run
+you get one push: the title counts statuses ("Readiness: 1 talk to coach,
+2 go"). It is louder (priority high) when someone should talk to you. Tapping it
+opens the dashboard. If the job fails you get "Readiness job failed" with only
+the number of problems; the details stay in `data/logs` on the computer.
+
+By default the push holds no names, only counts. `READINESS_NTFY_DETAIL=names`
+adds each athlete's name and status; never health numbers. With your own ntfy
+server or a protected topic, set `READINESS_NTFY_SERVER` and
+`READINESS_NTFY_TOKEN` (an access token, sent as `Authorization: Bearer`).
+ntfy.sh allows 250 messages a day; this sends one a day.
 
 ### The weekly report
 
@@ -453,6 +508,12 @@ consent, the minimum data, deletion on request, and separate access per athlete.
 
 Open-Meteo only receives coordinates rounded to 0.1 degree (about 10 km) and the
 place names you write in `config/athletes.yaml`; never names, ids or health data.
+
+The ntfy push holds status counts only (names and statuses with
+`READINESS_NTFY_DETAIL=names`), never health numbers or error details. It passes
+through the ntfy server you set (ntfy.sh by default). The phone reaches the
+dashboard only through your tailnet; the dashboard itself still listens on
+127.0.0.1 only.
 
 ## Development
 

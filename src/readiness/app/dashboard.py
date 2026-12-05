@@ -1467,14 +1467,16 @@ def team_strip(rows: list[TeamRow]) -> alt.Chart:
     )
 
 
+def _status_counts(rows: list[TeamRow]) -> str:
+    counts = {s: sum(r.today.status.value == s for r in rows) for s in STATUS_DOT}
+    return "  ".join(
+        f"{STATUS_DOT[s]} **{n}** {STATUS_STYLE[s][1].lower()}" for s, n in counts.items() if n
+    )
+
+
 def team_page(rows: list[TeamRow], as_of: date) -> None:
     st.title(f"Team · {as_of:%A %-d %B}")
-    counts = {s: sum(r.today.status.value == s for r in rows) for s in STATUS_DOT}
-    st.markdown(
-        "  ".join(
-            f"{STATUS_DOT[s]} **{n}** {STATUS_STYLE[s][1].lower()}" for s, n in counts.items() if n
-        )
-    )
+    st.markdown(_status_counts(rows))
     team_table(rows, as_of)
     st.caption(
         "Athletes to look at first are on top. Coach: your weekly rating (notes "
@@ -1947,8 +1949,80 @@ def athlete_page(data: DashboardData, args: argparse.Namespace, rules: Rules) ->
     upcoming_table(data)
 
 
+# --- phone ------------------------------------------------------------------------------
+
+PHONE = "phone"  # ?view=phone: the layout for the home-screen link on a phone
+PHONE_CSS = """<style>
+[data-testid="stMainBlockContainer"] {padding: 2.5rem 0.75rem 3rem 0.75rem;}
+</style>"""
+
+
+def is_phone() -> bool:
+    return st.query_params.get("view") == PHONE
+
+
+def _open_athlete(name: str) -> None:
+    st.session_state.view = name  # the View select box, before it is drawn again
+
+
+def _set_layout() -> None:
+    if st.session_state.phone_layout:
+        st.query_params["view"] = PHONE
+    else:
+        st.query_params.pop("view", None)
+
+
+def layout_toggle() -> None:
+    st.divider()
+    st.toggle(
+        "Phone layout",
+        value=is_phone(),
+        key="phone_layout",
+        on_change=_set_layout,
+        help="Today first, one athlete per card. The link with ?view=phone opens it directly.",
+    )
+
+
+def phone_team(rows: list[TeamRow], as_of: date) -> None:
+    st.subheader(f"Team · {as_of:%a %-d %b}")
+    st.markdown(_status_counts(rows))
+    for r in rows:
+        s = r.today.status.value
+        icons = "".join(HEALTH_ICON[h.category] for h in r.health)
+        with st.container(border=True):
+            st.markdown(
+                f"{STATUS_DOT[s]} **{r.athlete.display_name}** {icons} · {STATUS_STYLE[s][1]}"
+            )
+            why = _why(r, as_of)
+            if why:
+                st.caption(why)
+            today = " + ".join(x.title for x in r.sessions_today) or "nothing planned"
+            weather = f" · {r.weather.short}" if r.weather is not None else ""
+            st.markdown(f"Today: {today}{weather}")
+            st.button(
+                "Open",
+                key=f"open_{r.athlete.id}",
+                on_click=_open_athlete,
+                args=(r.athlete.display_name,),
+            )
+    if any(r.weather is not None for r in rows):
+        st.caption(WEATHER_CREDIT)
+
+
+def phone_athlete(data: DashboardData, rules: Rules) -> None:
+    health_banner(data)
+    status_card(data)
+    plan_today(data, rules.weather)
+    health_log(data)
+    athlete_voice(data)
+    st.subheader("Next 7 days")
+    upcoming_table(data)
+    st.caption("Charts, power, season and equipment: turn off the phone layout below.")
+
+
 def main() -> None:
-    st.set_page_config(page_title="Morning readiness", page_icon="🌅", layout="wide")
+    # A short title: it is the name under the icon on a phone's home screen.
+    st.set_page_config(page_title="Readiness", page_icon="🌅", layout="wide")
     args = _args()
     athletes, rules, as_of, db = _context(args)
     try:
@@ -1971,8 +2045,16 @@ def _page(
     if st.session_state.view not in options:
         st.session_state.view = TEAM
     choice = st.selectbox("View", options, key="view", label_visibility="collapsed")
+    phone = is_phone()
+    if phone:
+        st.markdown(PHONE_CSS, unsafe_allow_html=True)
     if choice == TEAM:
         st.query_params.pop("athlete", None)
+        if phone:
+            phone_team(load_team(db, athletes, rules, as_of, None), as_of)
+            team_incidents(db, athletes, as_of)
+            layout_toggle()
+            return
         if args.fixtures:
             from readiness.app.fixtures import FIXTURE_TEAM_GEAR_ATHLETE as team_account
         else:
@@ -1985,7 +2067,11 @@ def _page(
     else:
         athlete = names[choice]
         st.query_params["athlete"] = athlete.id
-        athlete_page(load(db, athlete, rules, as_of), args, rules)
+        if phone:
+            phone_athlete(load(db, athlete, rules, as_of), rules)
+        else:
+            athlete_page(load(db, athlete, rules, as_of), args, rules)
+    layout_toggle()
 
 
 main()
